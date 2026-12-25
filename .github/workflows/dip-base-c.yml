@@ -23,6 +23,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          trap 'echo "Failure at line $LINENO"' ERR
           ev="$RUNNER_TEMP/evidence"
           mkdir -p "$ev"
           case "$TARGET" in
@@ -55,6 +56,54 @@ jobs:
           } | tee "$ev/host.txt"
           test "$(df -B1 --output=avail / | tail -1)" -gt 8589934592
           test "$(awk '/MemAvailable:/{print $2}' /proc/meminfo)" -gt 4194304
+          # Use a private ephemeral engine on this empty hosted runner only.
+          test "${{ runner.environment }}" = github-hosted
+          test -z "$(docker ps -q)"
+          test -d /sys/class/net/docker0
+          pkg=$(mktemp -d "$RUNNER_TEMP/engine.XXXXXX")
+          pushd "$pkg"
+          fetch() {
+            curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$1" -o "$3"
+            echo "$2  $3" | sha256sum -c -
+          }
+          case "$ARCH" in
+            amd64)
+              fetch https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-ce_29.10.2-1~ubuntu.24.04~noble_amd64.deb bb6a19b365f9ee2dd41f1498ae097c89b81bbaab32c0823567b9bd4e7ea15ace docker-ce.deb
+              fetch https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-ce-cli_29.10.2-1~ubuntu.24.04~noble_amd64.deb 343ce3454629bf143d9a5f7adf0ada035e0cedfd77fd27c84fa0365fcfac4ff8 docker-ce-cli.deb
+              fetch https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-buildx-plugin_0.39.1-1~ubuntu.24.04~noble_amd64.deb a9ecd4ab59dbd52f395d07712a840bc7d145c5f8bec4880d5531e0443aeceba5 docker-buildx-plugin.deb
+              fetch https://github.com/containerd/containerd/releases/download/v2.4.4/containerd-2.4.4-linux-amd64.tar.gz 303459653ef8ca12ed05e636a7c0e320e5b801d71db10f66cb65e01add55c39b ctr.tgz
+              fetch https://github.com/opencontainers/runc/releases/download/v1.6.1/runc.amd64 6365b6142b042ad76e8bee7e9d2e55713f6ff67e7a764590257fc70b1a63fac8 runc
+              ;;
+            arm64)
+              fetch https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/arm64/docker-ce_29.10.2-1~ubuntu.24.04~noble_arm64.deb 9ffdb2d53008fd799245327eb1be220986506b1c3ffb40e2bf94148c2bfe3d04 docker-ce.deb
+              fetch https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/arm64/docker-ce-cli_29.10.2-1~ubuntu.24.04~noble_arm64.deb 6c73ce9cf392101d20807ad6540070dfcf63c658e5f268f8338ceec6dee4741c docker-ce-cli.deb
+              fetch https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/arm64/docker-buildx-plugin_0.39.1-1~ubuntu.24.04~noble_arm64.deb e9d8cb9bf7683a576c6ce4469799af65c78eec195bdc23ca3bc219cb3a83b35a docker-buildx-plugin.deb
+              fetch https://github.com/containerd/containerd/releases/download/v2.4.4/containerd-2.4.4-linux-arm64.tar.gz e103a31bb430f621cab5491fae107446de4692ca4e4324e12f316a6169c63ed1 ctr.tgz
+              fetch https://github.com/opencontainers/runc/releases/download/v1.6.1/runc.arm64 ee5749fa3e7478e8579c4c74db8d83f1a3636ce89f9527a83b573b468ab6eca5 runc
+              ;;
+          esac
+          for file in *.deb; do dpkg-deb -x "$file" .; done
+          tar -xzf ctr.tgz -C usr/bin --strip-components=1 bin/containerd bin/containerd-shim-runc-v2
+          install -m755 runc usr/bin/runc
+          export PATH="$pkg/usr/bin:$PATH" DOCKER_CONFIG="$pkg/client"
+          mkdir -p "$DOCKER_CONFIG/cli-plugins"
+          cp usr/libexec/docker/cli-plugins/docker-buildx "$DOCKER_CONFIG/cli-plugins/"
+          echo "$pkg/usr/bin" >> "$GITHUB_PATH"
+          popd
+          export DOCKER_HOST=unix:///run/dip-ci/engine.sock
+          printf 'DOCKER_CONFIG=%s\nDOCKER_HOST=%s\n' "$DOCKER_CONFIG" "$DOCKER_HOST" >> "$GITHUB_ENV"
+          echo '{}' > "$pkg/empty.json"
+          sudo -n env PATH="$pkg/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin" "$pkg/usr/bin/dockerd" \
+            --config-file "$pkg/empty.json" --host="$DOCKER_HOST" --exec-root=/run/dip-ci \
+            --data-root="$pkg/data" --pidfile=/run/dip-ci.pid --bridge=docker0 \
+            --iptables=false --ip6tables=false --ip-forward=false --ip-masq=false --userland-proxy=false \
+            --containerd-namespace=dip-ci --containerd-plugins-namespace=dip-ci-plugins \
+            > "$pkg/daemon.log" 2>&1 </dev/null &
+          for attempt in {1..30}; do if docker info >/dev/null 2>&1; then break; fi; sleep 1; done
+          if ! docker info >/dev/null; then grep -Ei 'failed to start daemon|^error|level=fatal' "$pkg/daemon.log" | tail -5; exit 1; fi
+          docker version --format '{{json .Server.Components}}' | tee "$ev/engine.json" | jq -e 'any(.[]; .Name=="containerd" and (.Version|endswith("2.4.4"))) and any(.[]; .Name=="runc" and (.Version|endswith("1.6.1")))'
+          test "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" = "linux/$ARCH"
+          docker buildx version | grep -F v0.39.1
           engine=$(docker version --format '{{.Server.Version}}')
           dpkg --compare-versions "$engine" ge 29.10.2
           builder="dip-native"
@@ -93,6 +142,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          trap 'echo "Failure at line $LINENO"' ERR
           ev="$RUNNER_TEMP/evidence"
           image="dip-base-c:$TARGET-$ARCH"
           uid=10001; libc=glibc; cpu=$ARCH
@@ -129,6 +179,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          trap 'echo "Failure at line $LINENO"' ERR
           ev="$RUNNER_TEMP/evidence"
           cd "$RUNNER_TEMP"
           case "$ARCH" in
