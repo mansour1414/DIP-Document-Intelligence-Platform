@@ -1,0 +1,294 @@
+name: DIP BASE-C native evidence
+on:
+  push:
+    branches: [base-c/native-20261225-3e7c8c5]
+permissions:
+  contents: read
+jobs:
+  app_amd64_1:
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TARGET: app
+      ARCH: amd64
+      PASS: "1"
+    steps: &native
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify native runner and build once
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          ev="$RUNNER_TEMP/evidence"
+          mkdir -p "$ev"
+          case "$TARGET" in
+            app) df=Dockerfile; uid=1001; libc=musl ;;
+            worker) df=Dockerfile.worker; uid=10001; libc=glibc ;;
+            executor) df=Dockerfile.executor; uid=10001; libc=glibc ;;
+            *) exit 1 ;;
+          esac
+          case "$ARCH" in
+            amd64) host=x86_64; cpu=x64; test "$RUNNER_ARCH" = X64 ;;
+            arm64) host=aarch64; cpu=arm64; test "$RUNNER_ARCH" = ARM64 ;;
+            *) exit 1 ;;
+          esac
+          test "$(uname -m)" = "$host"
+          test "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" = "linux/$ARCH"
+          test "$(docker context show)" = default
+          test -z "${DOCKER_HOST:-}"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD:package-lock.json)" = "0be48e1aa83997353167c10eecbac04605dd8f0a"
+          test "$(sha256sum package-lock.json | cut -d' ' -f1)" = "7b3c863564dcf0137002ce4cbe87626619fe9cd35c3bbadd26b33d2ca21c1d6d"
+          {
+            echo "$GITHUB_SHA $TARGET $ARCH $PASS"
+            uname -msr
+            docker version --format '{{.Server.Version}} {{.Server.Os}}/{{.Server.Arch}}'
+            docker buildx version
+            df -B1 /
+            free -b
+            nproc
+            date -u
+          } | tee "$ev/host.txt"
+          test "$(df -B1 --output=avail / | tail -1)" -gt 8589934592
+          test "$(awk '/MemAvailable:/{print $2}' /proc/meminfo)" -gt 4194304
+          engine=$(docker version --format '{{.Server.Version}}')
+          dpkg --compare-versions "$engine" ge 29.10.2
+          builder="dip-native"
+          docker buildx create --name "$builder" --driver docker-container --driver-opt image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          docker buildx inspect "$builder" --bootstrap | tee "$ev/builder.txt"
+          grep -Eq 'BuildKit version:[[:space:]]+v0\.35\.2' "$ev/builder.txt"
+          docker exec buildx_buildkit_dip-native0 uname -m | grep -Fx "$host"
+          image="dip-base-c:$TARGET-$ARCH"
+          base=$(awk '/^FROM docker.io\/library\/node:/ {print $2;exit}' "$df")
+          docker buildx imagetools inspect "$base" --raw > "$ev/index.json"
+          printf '%s  %s\n' "${base##*@sha256:}" "$ev/index.json" | sha256sum -c -
+          child=$(jq -er --arg arch "$ARCH" '[.manifests[]|select(.platform.os=="linux" and .platform.architecture==$arch)]|if length==1 then .[0].digest else error("platform") end' "$ev/index.json")
+          case "$libc-$ARCH" in
+            musl-amd64) test "$child" = sha256:b68355f52e69a1401b0dfa53f8655f4fe906cf92729e6a5a4b25966de109c975 ;;
+            musl-arm64) test "$child" = sha256:f07ae5cb45e7dbdbeca2aaf75785dc05ca94df420a3ad73d62801574e673e962 ;;
+            glibc-amd64) test "$child" = sha256:3f85f6ebae3420802287ac84c5d8f12390b5b594d1348c23940151ea59a2e3e6 ;;
+            glibc-arm64) test "$child" = sha256:7711aab0bb9feb387d3485569ee37afd3be7f3570d4d861566dded8a5a75b574 ;;
+          esac
+          echo "$base $child" > "$ev/base.txt"
+          mkdir "$RUNNER_TEMP/src"
+          git archive HEAD -- . ':(exclude).github' | tar -xf - -C "$RUNNER_TEMP/src"
+          curl -fsSL --retry 2 --proto '=https' --proto-redir '=https' 'https://snapshot.debian.org/archive/debian-security/20261224T000000Z/dists/bookworm-security/InRelease' -o "$RUNNER_TEMP/InRelease"
+          echo "507094dca5144ab05316499523ea28dfbcf8b9abfc291a1cc45661e53df0e462  $RUNNER_TEMP/InRelease" | sha256sum -c -
+          exp=$(sed -n 's/^Valid-Until: //p' "$RUNNER_TEMP/InRelease")
+          test -n "$exp" && date -ud "$exp" +%s > "$ev/expiry"
+          test "$(date -u +%s)" -lt "$(cat "$ev/expiry")"
+          echo "BUILD_START $TARGET $ARCH $PASS"
+          docker buildx build --builder "$builder" --platform "linux/$ARCH" --no-cache --pull \
+            --build-arg SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)" \
+            --output type=docker,rewrite-timestamp=true --provenance=false --progress=plain \
+            -f "$RUNNER_TEMP/src/$df" -t "$image" "$RUNNER_TEMP/src"
+          docker image inspect "$image" | jq -e '.[0]|{Id,Os,Architecture,RootFS,Size,User:.Config.User}' > "$ev/image.json"
+          jq -e --arg arch "$ARCH" '.Os=="linux" and .Architecture==$arch' "$ev/image.json"
+          echo "BUILD_DONE $TARGET $ARCH $PASS"
+      - name: Offline synthetic smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          ev="$RUNNER_TEMP/evidence"
+          image="dip-base-c:$TARGET-$ARCH"
+          uid=10001; libc=glibc; cpu=$ARCH
+          if [[ "$ARCH" = amd64 ]]; then cpu=x64; fi
+          if [[ "$TARGET" = app ]]; then uid=1001; libc=musl; fi
+          opts=(--rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 192 --memory 2g --cpus 2 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777)
+          if [[ "$TARGET" = worker ]]; then opts+=(--tmpfs /tmp/dip:rw,nosuid,nodev,noexec,size=256m,uid=10001,gid=10001,mode=0700); fi
+          probe() { timeout 180 docker run "${opts[@]}" --entrypoint "$1" "$image" "${@:2}"; }
+          exec > >(tee "$ev/smoke.txt") 2>&1
+            probe node -e 'const h=process.report.getReport().header; const id=[process.version, process.arch, process.getuid(), h.glibcVersionRuntime?"glibc":"musl"]; console.log(id); if(id.join("/")!==process.argv[1])process.exit(1)' "v22.24.0/$cpu/$uid/$libc"
+            probe sh -ec 'test "$(npm --version)" = 10.9.9; test "$(npx --version)" = 10.9.9; npm --version; npx --version; sha256sum /usr/local/bin/node; cat /etc/os-release'
+            case "$TARGET" in
+              app)
+                probe node scripts/verify-prisma-artifact-runtime.mjs /app
+                probe node -e 'console.log(require("next/package.json").version); const sharp=require("sharp"); console.log(sharp.versions.sharp); sharp({create:{width:2,height:2,channels:3,background:"#fff"}}).png().toBuffer().then(x=>{if(!x.length)process.exit(1)})'
+                probe sh -ec 'node server.js & pid=$!; trap "kill $pid 2>/dev/null || true" EXIT; node -e "let i=0; const t=setInterval(()=>{if(++i>30)process.exit(1); const c=require(\"node:net\").connect(3000,\"127.0.0.1\",()=>{c.end();process.exit(0)}); c.on(\"error\",()=>{})},500)"'
+                timeout 180 docker run "${opts[@]}" -v "$GITHUB_WORKSPACE/scripts/smoke-pdf-worker-artifact.mjs:/tmp/smoke.mjs:ro" --entrypoint node "$image" /tmp/smoke.mjs /app --in-place
+                ;;
+              worker)
+                probe python3 -m pip check
+                probe python3 scripts/verify-ocr-runtime.py
+                probe sh -ec 'test "$(id -g)" = 10001; test "$(stat -c %a /tmp/dip)" = 700; tesseract --list-langs; soffice -env:UserInstallation=file:///tmp/dip/lo --headless --terminate_after_init'
+                probe node -e 'require("@prisma/client"); console.log("Prisma module loaded")'
+                probe node scripts/smoke-pdf-worker-artifact.mjs /app --in-place
+                ;;
+              executor)
+                probe node /app/dist/verify-executor-artifact.mjs /app
+                timeout 40 docker run "${opts[@]}" "$image" --self-check
+                ;;
+            esac
+            echo "SMOKE_DONE $TARGET $ARCH $PASS"
+      - name: SBOM and security inventory
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          ev="$RUNNER_TEMP/evidence"
+          cd "$RUNNER_TEMP"
+          case "$ARCH" in
+            amd64)
+              curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz -o syft.tgz
+              echo "8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8  syft.tgz" | sha256sum -c -
+              tar -xzf syft.tgz syft
+              curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_amd64.tar.gz -o grype.tgz
+              echo "eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe  grype.tgz" | sha256sum -c -
+              tar -xzf grype.tgz grype
+              ;;
+            arm64)
+              curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_arm64.tar.gz -o syft.tgz
+              echo "3d9c44f7ce58599d3bd81461dfec1db79d0df5590485376831b079896448b1e2  syft.tgz" | sha256sum -c -
+              tar -xzf syft.tgz syft
+              curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_arm64.tar.gz -o grype.tgz
+              echo "aa47fcf12b17facbb55c7d620ce2eb819e2bc4a2fd3f1b5a67c416532cb5f145  grype.tgz" | sha256sum -c -
+              tar -xzf grype.tgz grype
+              ;;
+          esac
+          export SYFT_CHECK_FOR_APP_UPDATE=false GRYPE_CHECK_FOR_APP_UPDATE=false
+          ./syft version
+          ./grype version
+          ./grype db update
+          ./grype db status > "$ev/grype-db.txt"
+          export GRYPE_DB_AUTO_UPDATE=false
+          read -r base child < "$ev/base.txt"
+          for scope in target base; do
+            if [[ "$scope" == target ]]; then
+              source="docker:dip-base-c:$TARGET-$ARCH"
+            else
+              source="registry:docker.io/library/node@$child"
+            fi
+            ./syft "$source" --platform "linux/$ARCH" -o "syft-json=$scope.json"
+            jq -e '.artifacts|length>0' "$scope.json"
+            ./syft convert "$scope.json" -o "spdx-json=$ev/$scope.spdx.json"
+            jq -r '.artifacts[]|[.name,.version,([.licenses[]?.value]|join("|"))]|@tsv' "$scope.json" | LC_ALL=C sort > "$ev/$scope.inventory"
+            ./grype "sbom:$scope.json" -o json > "$scope.findings"
+            jq '[.matches[]|{id:.vulnerability.id,severity:.vulnerability.severity,package:.artifact.name,version:.artifact.version,fix:.vulnerability.fix.versions}]' "$scope.findings" > "$ev/$scope.vulnerabilities.json"
+            jq 'group_by(.severity)|map({severity:.[0].severity,count:length})' "$ev/$scope.vulnerabilities.json"
+          done
+          echo "SCAN_DONE $TARGET $ARCH $PASS"
+      - name: Seal evidence
+        if: "!cancelled()"
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/evidence"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: "!cancelled()"
+        with:
+          name: native-${{ env.TARGET }}-${{ env.ARCH }}-${{ env.PASS }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence/
+          retention-days: 1
+          if-no-files-found: error
+  worker_amd64_1:
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TARGET: worker
+      ARCH: amd64
+      PASS: "1"
+    steps: *native
+  executor_amd64_1:
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TARGET: executor
+      ARCH: amd64
+      PASS: "1"
+    steps: *native
+  app_arm64_1:
+    needs: app_amd64_1
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      TARGET: app
+      ARCH: arm64
+      PASS: "1"
+    steps: *native
+  worker_arm64_1:
+    needs: worker_amd64_1
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      TARGET: worker
+      ARCH: arm64
+      PASS: "1"
+    steps: *native
+  executor_arm64_1:
+    needs: executor_amd64_1
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      TARGET: executor
+      ARCH: arm64
+      PASS: "1"
+    steps: *native
+  app_amd64_2:
+    needs: app_amd64_1
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TARGET: app
+      ARCH: amd64
+      PASS: "2"
+    steps: *native
+  worker_amd64_2:
+    needs: worker_amd64_1
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TARGET: worker
+      ARCH: amd64
+      PASS: "2"
+    steps: *native
+  executor_amd64_2:
+    needs: executor_amd64_1
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TARGET: executor
+      ARCH: amd64
+      PASS: "2"
+    steps: *native
+  app_arm64_2:
+    needs: app_arm64_1
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      TARGET: app
+      ARCH: arm64
+      PASS: "2"
+    steps: *native
+  worker_arm64_2:
+    needs: worker_arm64_1
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      TARGET: worker
+      ARCH: arm64
+      PASS: "2"
+    steps: *native
+  executor_arm64_2:
+    needs: executor_arm64_1
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      TARGET: executor
+      ARCH: arm64
+      PASS: "2"
+    steps: *native

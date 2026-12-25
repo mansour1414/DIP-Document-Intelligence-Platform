@@ -111,7 +111,12 @@ jobs:
       - name: Set up Node.js 22 (native .mts execution, zero npm install)
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: "22"
+          node-version: "22.24.0"
+      - name: Verify Node and bundled npm
+        run: |
+          test "$(node --version)" = v22.24.0
+          test "$(npm --version)" = 10.9.9
+          test "$(npx --version)" = 10.9.9
 
       - name: Run offline preflight and harness self-tests (fail closed)
         shell: bash

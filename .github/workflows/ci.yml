@@ -11,11 +11,16 @@ jobs:
     name: Lint
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: 22
+          node-version: "22.24.0"
           cache: npm
+      - name: Verify Node and bundled npm
+        run: |
+          test "$(node --version)" = v22.24.0
+          test "$(npm --version)" = 10.9.9
+          test "$(npx --version)" = 10.9.9
       - run: npm ci
       - run: npm run lint
 
@@ -23,26 +28,36 @@ jobs:
     name: Type Check
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: 22
+          node-version: "22.24.0"
           cache: npm
+      - name: Verify Node and bundled npm
+        run: |
+          test "$(node --version)" = v22.24.0
+          test "$(npm --version)" = 10.9.9
+          test "$(npx --version)" = 10.9.9
       - run: npm ci
-      - run: npx prisma generate
-      - run: npx tsc --noEmit
+      - run: ./node_modules/.bin/prisma generate
+      - run: ./node_modules/.bin/tsc --noEmit
 
   build:
     name: Build
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: 22
+          node-version: "22.24.0"
           cache: npm
+      - name: Verify Node and bundled npm
+        run: |
+          test "$(node --version)" = v22.24.0
+          test "$(npm --version)" = 10.9.9
+          test "$(npx --version)" = 10.9.9
       - run: npm ci
-      - run: npx prisma generate
+      - run: ./node_modules/.bin/prisma generate
       - run: npm run build
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dip
@@ -100,18 +115,23 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: 22
+          node-version: "22.24.0"
           cache: npm
+      - name: Verify Node and bundled npm
+        run: |
+          test "$(node --version)" = v22.24.0
+          test "$(npm --version)" = 10.9.9
+          test "$(npx --version)" = 10.9.9
       - run: npm ci
-      - run: npx prisma generate
+      - run: ./node_modules/.bin/prisma generate
       - name: Bootstrap database roles
         run: psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --file=prisma/bootstrap/roles.sql
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dip_test
-      - run: npx prisma migrate deploy
+      - run: ./node_modules/.bin/prisma migrate deploy
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dip_test
       - name: Reconcile runtime grants
@@ -157,13 +177,18 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: 22
+          node-version: "22.24.0"
           cache: npm
+      - name: Verify Node and bundled npm
+        run: |
+          test "$(node --version)" = v22.24.0
+          test "$(npm --version)" = 10.9.9
+          test "$(npx --version)" = 10.9.9
       - run: npm ci
-      - run: npx prisma generate
+      - run: ./node_modules/.bin/prisma generate
       - name: Bootstrap database roles via separate test administrator
         run: |
           psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --file=prisma/bootstrap/roles.sql
@@ -183,13 +208,13 @@ jobs:
       - name: Verify non-superuser PostgreSQL 18 role preflight, migrate deploy, and grant reconciliation
         run: |
           psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --file=prisma/bootstrap/roles.sql
-          npx prisma migrate deploy
+          ./node_modules/.bin/prisma migrate deploy
           psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --file=prisma/bootstrap/dip_app.sql
         env:
           DATABASE_URL: postgresql://dip_nonsuper_owner:dip_rls_pg18_nonsuper_owner@localhost:5432/dip_rls_nonsuper_pg18
           DATABASE_URL_UNPOOLED: postgresql://dip_nonsuper_owner:dip_rls_pg18_nonsuper_owner@localhost:5432/dip_rls_nonsuper_pg18
       - name: Replay migrations on PostgreSQL 18
-        run: npx prisma migrate deploy
+        run: ./node_modules/.bin/prisma migrate deploy
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dip_rls_pg18
           DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@localhost:5432/dip_rls_pg18
@@ -235,21 +260,45 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: 22
+          node-version: "22.24.0"
           cache: npm
-      - uses: actions/setup-python@v6
+      - name: Verify Node and bundled npm
+        run: |
+          test "$(node --version)" = v22.24.0
+          test "$(npm --version)" = 10.9.9
+          test "$(npx --version)" = 10.9.9
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.12"
+          python-version: "3.12.16"
       - run: npm ci
-      - run: npx prisma generate
-      - run: sudo apt-get update
-      - name: Install LibreOffice, Tesseract, qpdf and fonts
-        run: sudo apt-get install --no-install-recommends -y libreoffice-writer libreoffice-calc libreoffice-impress tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara qpdf fonts-noto-core
+      - run: ./node_modules/.bin/prisma generate
+      - name: Install LibreOffice, Tesseract, qpdf and fonts from signed Noble snapshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          tmp=$(mktemp -d)
+          chmod 755 "$tmp"
+          mkdir "$tmp/lists"
+          printf '%s\n' 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://snapshot.ubuntu.com/ubuntu/20261224T000000Z/ noble main universe' \
+            'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://snapshot.ubuntu.com/ubuntu/20261224T000000Z/ noble-updates main universe' \
+            'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://snapshot.ubuntu.com/ubuntu/20261224T000000Z/ noble-security main universe' > "$tmp/noble.list"
+          apt_snapshot() {
+            sudo apt-get -o Dir::Etc::sourcelist="$tmp/noble.list" -o Dir::Etc::sourceparts=- \
+              -o Dir::State::lists="$tmp/lists" -o APT::Update::Error-Mode=any "$@"
+          }
+          apt_snapshot update
+          printf '%s  %s\n' 'cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0' "$tmp/lists"/*_dists_noble_InRelease | sha256sum -c -
+          printf '%s  %s\n' '565eea2bbc7292091ca3d5d39bb588976dbce23a1e98e4e334ce066820dff4fa' "$tmp/lists"/*_dists_noble-updates_InRelease | sha256sum -c -
+          printf '%s  %s\n' '6aad3708a43cc394affe57d89464ae8584e5cb14948101be95ef9180d3a56125' "$tmp/lists"/*_dists_noble-security_InRelease | sha256sum -c -
+          apt_snapshot install --no-install-recommends -y libreoffice-writer libreoffice-calc libreoffice-impress tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara qpdf fonts-noto-core
       - name: Install corpus and Ghostscript-free OCR dependencies
-        run: python -m pip install python-docx openpyxl python-pptx pillow "ocrmypdf==17.10.0" "pypdfium2==5.13.0"
+        run: >-
+          python -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r .github/base/processing.txt
       - name: Verify approved Ghostscript-free OCR production path
         run: python scripts/verify-ocr-runtime.py
       - name: Generate safe processing corpus
@@ -275,7 +324,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dip_processing
       - name: Replay migrations
-        run: npx prisma migrate deploy
+        run: ./node_modules/.bin/prisma migrate deploy
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dip_processing
       - name: Reconcile runtime grants
@@ -326,7 +375,7 @@ jobs:
     name: Production worker image
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Build dedicated document worker
         run: docker build --file Dockerfile.worker --tag dip-document-worker:release-a .
       - name: Verify non-root runtime identity
@@ -369,12 +418,17 @@ jobs:
         run: docker run --detach --name dip-clamd --publish 127.0.0.1:3310:3310 --env CLAMD_CONF_StreamMaxLength=100M clamav/clamav:1.4.3
       - name: Wait for ClamAV signatures and clamd readiness
         run: for i in {1..180}; do docker exec dip-clamd clamdscan --ping=1 && exit 0; sleep 2; done; docker logs dip-clamd; exit 1
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: 22
+          node-version: "22.24.0"
           cache: npm
+      - name: Verify Node and bundled npm
+        run: |
+          test "$(node --version)" = v22.24.0
+          test "$(npm --version)" = 10.9.9
+          test "$(npx --version)" = 10.9.9
       - run: npm ci
-      - run: npx prisma generate
+      - run: ./node_modules/.bin/prisma generate
       - name: Run safe EICAR scanner integration
         run: node --import ./scripts/node-platform-compat.mjs --import tsx --test test/malware-scanning.test.ts
         env:
@@ -390,19 +444,24 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: 22
+          node-version: "22.24.0"
           cache: npm
-      - uses: actions/setup-python@v6
+      - name: Verify Node and bundled npm
+        run: |
+          test "$(node --version)" = v22.24.0
+          test "$(npm --version)" = 10.9.9
+          test "$(npx --version)" = 10.9.9
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.11"
+          python-version: "3.11.18"
       - run: npm ci
       - name: Provision and verify reviewed CMYK ICC fixture
         run: python scripts/experiments/provision-structural-grayscale-stage3c-icc.py
       - name: Install Chromium for independent Arabic fixture generation
-        run: npx playwright install --with-deps chromium
+        run: ./node_modules/.bin/playwright install --with-deps chromium
       - name: Generate independent Chromium Arabic fixtures
         run: |
           mkdir -p output/pdf/structural-grayscale-stage3a
@@ -465,23 +524,28 @@ jobs:
         ports: ["6379:6379"]
         options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: 22
+          node-version: "22.24.0"
           cache: npm
+      - name: Verify Node and bundled npm
+        run: |
+          test "$(node --version)" = v22.24.0
+          test "$(npm --version)" = 10.9.9
+          test "$(npx --version)" = 10.9.9
       - run: npm ci
-      - run: npx prisma generate
+      - run: ./node_modules/.bin/prisma generate
       - name: Prepare authenticated browser database
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dip_browser
         run: |
           psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --file=prisma/bootstrap/roles.sql
-          npx prisma migrate deploy
+          ./node_modules/.bin/prisma migrate deploy
           psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --file=prisma/bootstrap/dip_app.sql
           psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --command="ALTER ROLE dip_app PASSWORD 'dip_browser_runtime'"
           psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --command="INSERT INTO users (id,email,display_name,locale,status,created_at,updated_at) VALUES ('b0000000-0000-4000-8000-000000000001','release-b-browser@example.invalid','Release B','en','ACTIVE',now(),now())"
-      - run: npx playwright install --with-deps chromium
+      - run: ./node_modules/.bin/playwright install --with-deps chromium
       - run: npm run build
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dip_browser
@@ -505,13 +569,18 @@ jobs:
       GROQ_MODEL: openai/gpt-oss-120b
       GROQ_EVALUATION_ENABLED: "1"
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: 22
+          node-version: "22.24.0"
           cache: npm
+      - name: Verify Node and bundled npm
+        run: |
+          test "$(node --version)" = v22.24.0
+          test "$(npm --version)" = 10.9.9
+          test "$(npx --version)" = 10.9.9
       - run: npm ci
-      - run: npx prisma generate
+      - run: ./node_modules/.bin/prisma generate
       - name: Run CR-002 contract and corpus tests
         run: node --import ./scripts/node-platform-compat.mjs --import tsx --test test/ai-gateway.runtime.test.ts test/groq-evaluation.e2e.test.ts
       - name: Verify CR-002 live evaluation configuration
@@ -551,16 +620,21 @@ jobs:
         ports: ["6379:6379"]
         options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: 22
+          node-version: "22.24.0"
           cache: npm
-      - uses: actions/setup-python@v6
+      - name: Verify Node and bundled npm
+        run: |
+          test "$(node --version)" = v22.24.0
+          test "$(npm --version)" = 10.9.9
+          test "$(npx --version)" = 10.9.9
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.12"
+          python-version: "3.12.16"
       - run: npm ci
-      - run: npx prisma generate
+      - run: ./node_modules/.bin/prisma generate
       - name: Require protected Groq credential
         run: test -n "$GROQ_API_KEY"
       - name: Verify Release B production AI route
@@ -570,7 +644,7 @@ jobs:
           echo "Release B resolved production provider/model: groq/openai-gpt-oss-120b"
       - name: Generate safe Office and OCR corpus
         run: |
-          python -m pip install python-docx openpyxl python-pptx pillow
+          python -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r .github/base/release.txt
           python scripts/generate-processing-corpus.py
       - name: Build the Release A production worker
         run: docker build --file Dockerfile.worker --tag dip-document-worker:release-b .
@@ -593,7 +667,7 @@ jobs:
         run: |
           node scripts/ensure-test-bucket.mjs
           psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --file=prisma/bootstrap/roles.sql
-          npx prisma migrate deploy
+          ./node_modules/.bin/prisma migrate deploy
           psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --file=prisma/bootstrap/dip_app.sql
           psql "$DATABASE_URL" --set=ON_ERROR_STOP=1 --command="ALTER ROLE dip_app PASSWORD 'dip_release_b_runtime'"
       - name: Start actual production worker image

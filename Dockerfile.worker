@@ -1,13 +1,16 @@
-# syntax=docker/dockerfile:1.7
-ARG NODE_IMAGE=node:22.20.0-bookworm-slim
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+FROM docker.io/library/node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS node-base
+RUN test "$(node --version)" = v22.24.0 \
+ && test "$(npm --version)" = 10.9.9 \
+ && test "$(npx --version)" = 10.9.9
 
-FROM ${NODE_IMAGE} AS node-deps
+FROM node-base AS node-deps
 WORKDIR /app
 COPY package.json package-lock.json prisma.config.ts ./
 COPY prisma ./prisma
-RUN npm ci && npx prisma generate && npm prune --omit=dev
+RUN npm ci && ./node_modules/.bin/prisma generate && npm prune --omit=dev
 
-FROM ${NODE_IMAGE} AS runtime
+FROM node-base AS runtime
 ARG OCRMYPDF_VERSION=17.10.0
 ARG PYPDFIUM2_VERSION=5.13.0
 ARG QPDF_DEBIAN_VERSION=11.3.0-1+deb12u1
@@ -15,8 +18,25 @@ ARG QPDF_DEBIAN_VERSION=11.3.0-1+deb12u1
 ENV NODE_ENV=production \
     PATH="/opt/dip-ocr/bin:${PATH}"
 
-RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y \
+# Pin signed Release metadata as well as the snapshot. Keep Valid-Until enforcement.
+# The slim base may lack system CAs. Bootstrap HTTPS from the pinned Node trust bundle.
+ARG TARGETARCH
+RUN --mount=type=bind,source=docker/base,target=/run/dip-inputs,ro \
+    set -eu; \
+    test "$TARGETARCH" = "$(dpkg --print-architecture)"; \
+    test "$QPDF_DEBIAN_VERSION" = '11.3.0-1+deb12u1'; \
+    test "$OCRMYPDF_VERSION" = '17.10.0'; \
+    test "$PYPDFIUM2_VERSION" = '5.13.0'; \
+    node -p "require('node:tls').rootCertificates.join(String.fromCharCode(10))" > /tmp/dip-ca.pem; \
+    printf '%s\n' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://snapshot.debian.org/archive/debian/20261224T000000Z/ bookworm main' \
+        'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://snapshot.debian.org/archive/debian/20261224T000000Z/ bookworm-updates main' \
+        'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://snapshot.debian.org/archive/debian-security/20261224T000000Z/ bookworm-security main' > /tmp/dip.list; \
+    apt_snapshot() { apt-get -o Dir::Etc::sourcelist=/tmp/dip.list -o Dir::Etc::sourceparts=- -o Acquire::https::CaInfo=/tmp/dip-ca.pem -o APT::Update::Error-Mode=any "$@"; }; \
+    apt_snapshot update; \
+    printf '%s  %s\n' '77737fa4b34f2693e982cc9ee35736816c35a7778fc2d326cc1bbf5b301fe1aa' /var/lib/apt/lists/*_dists_bookworm_InRelease | sha256sum -c -; \
+    printf '%s  %s\n' 'f78338fcd88f02366d90618895c5f57dca8411b33b709a78eb8c01f419c41555' /var/lib/apt/lists/*_dists_bookworm-updates_InRelease | sha256sum -c -; \
+    printf '%s  %s\n' '507094dca5144ab05316499523ea28dfbcf8b9abfc291a1cc45661e53df0e462' /var/lib/apt/lists/*_dists_bookworm-security_InRelease | sha256sum -c -; \
+    DEBIAN_FRONTEND=noninteractive apt_snapshot install --no-install-recommends -y \
       ca-certificates \
       fonts-noto-core \
       fonts-noto-extra \
@@ -31,12 +51,14 @@ RUN apt-get update \
       tesseract-ocr-eng \
       tini \
  && python3 -m venv /opt/dip-ocr \
- && /opt/dip-ocr/bin/python -m pip install --no-cache-dir --disable-pip-version-check \
-      "ocrmypdf==${OCRMYPDF_VERSION}" "pypdfium2==${PYPDFIUM2_VERSION}" \
+ && /opt/dip-ocr/bin/python -m pip --isolated --disable-pip-version-check install \
+      --index-url https://pypi.org/simple --require-hashes --only-binary=:all: --no-cache-dir \
+      -r "/run/dip-inputs/worker-$TARGETARCH.txt" \
+ && /opt/dip-ocr/bin/python -m pip check \
  && test ! -e /usr/bin/gs \
  && test ! -e /usr/local/bin/gs \
  && test "$(dpkg-query -W -f='${Version}' qpdf)" = "${QPDF_DEBIAN_VERSION}" \
- && rm -rf /var/lib/apt/lists/* /root/.cache
+ && rm -rf /var/lib/apt/lists/* /root/.cache /tmp/dip-ca.pem /tmp/dip.list
 
 WORKDIR /app
 RUN groupadd --system --gid 10001 dipworker \
@@ -91,7 +113,6 @@ COPY --chown=dipworker:dipworker scripts/pdf-worker-runner-smoke.ts ./scripts/pd
 # report a foreign artifact complete while its own natives were missing — the ARM64
 # defect. TARGETARCH is BuildKit's own value for the *output* platform. The image is
 # Debian bookworm, so libc is always glibc here; TARGETVARIANT is irrelevant.
-ARG TARGETARCH
 RUN node scripts/write-pdf-worker-target.mjs --root /app --libc glibc \
  && node scripts/verify-pdf-worker-artifact.mjs /app \
  && node scripts/smoke-pdf-worker-artifact.mjs /app --in-place \
