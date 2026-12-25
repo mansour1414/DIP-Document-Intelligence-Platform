@@ -90,11 +90,11 @@ jobs:
           cp usr/libexec/docker/cli-plugins/docker-buildx "$DOCKER_CONFIG/cli-plugins/"
           echo "$pkg/usr/bin" >> "$GITHUB_PATH"
           popd
-          export DOCKER_HOST=unix:///run/dip-ci/engine.sock
+          export DOCKER_HOST=unix:///run/dip-ci.sock
           printf 'DOCKER_CONFIG=%s\nDOCKER_HOST=%s\n' "$DOCKER_CONFIG" "$DOCKER_HOST" >> "$GITHUB_ENV"
           echo '{}' > "$pkg/empty.json"
           sudo -n env PATH="$pkg/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin" "$pkg/usr/bin/dockerd" \
-            --config-file "$pkg/empty.json" --host="$DOCKER_HOST" --exec-root=/run/dip-ci \
+            --group docker --config-file "$pkg/empty.json" --host="$DOCKER_HOST" --exec-root=/run/dip-ci \
             --data-root="$pkg/data" --pidfile=/run/dip-ci.pid --bridge=docker0 \
             --iptables=false --ip6tables=false --ip-forward=false --ip-masq=false --userland-proxy=false \
             --containerd-namespace=dip-ci --containerd-plugins-namespace=dip-ci-plugins \
