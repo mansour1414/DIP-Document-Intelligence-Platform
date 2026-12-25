@@ -130,11 +130,9 @@ COPY scripts/esbuild-executor.mjs ./scripts/esbuild-executor.mjs
 # into JavaScript and break the one thing that must keep working on the target architecture.
 RUN node scripts/esbuild-executor.mjs --outdir dist
 
-# The build fails here if the bundle does not load or the engine cannot be imported, rather
-# than producing an image that fails at the first document. This runs before the engine is
-# available in the runtime stage, so it only proves the bundle's own syntax and its internal
-# graph; the engine is proven by the artifact verifier in the runtime stage, as `executor`.
-RUN node -e "const m = require('./dist/executor-child.js'); if (m.WORKER_PROTOCOL_V2 !== 2) process.exit(1); console.log('executor bundle loads')"
+# Exercise the same explicit self-check used by the artifact verifier.
+# A normal import opens the protocol on stdin and expects a framed request on EOF.
+RUN node -e "process.argv.push('--self-check'); const m = require('./dist/executor-child.js'); if (m.WORKER_PROTOCOL_V2 !== 2) process.exit(1); console.log('executor bundle loads')"
 
 # ---------------------------------------------------------------------------------------
 # Stage 3 — runtime
