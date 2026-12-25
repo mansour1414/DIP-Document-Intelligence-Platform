@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 FROM docker.io/library/node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS node-base
-RUN test "$(node --version)" = v22.24.0 \
+# Keep the transient npm/npx bytecode outside the runtime filesystem.
+RUN --mount=type=tmpfs,target=/tmp test "$(node --version)" = v22.24.0 \
  && test "$(npm --version)" = 10.9.9 \
  && test "$(npx --version)" = 10.9.9
 
@@ -21,8 +22,15 @@ ENV NODE_ENV=production \
 # Pin signed Release metadata as well as the snapshot. Keep Valid-Until enforcement.
 # The slim base may lack system CAs. Bootstrap HTTPS from the pinned Node trust bundle.
 ARG TARGETARCH
+# Stage package-manager logs and the ldconfig auxiliary cache outside the payload.
+# Keep the runtime linker cache, all installed fonts, and verified Python bytecode.
+ARG SOURCE_DATE_EPOCH
 RUN --mount=type=bind,source=docker/base,target=/run/dip-inputs,ro \
+    --mount=type=tmpfs,target=/var/log \
+    --mount=type=tmpfs,target=/var/cache/ldconfig \
     set -eu; \
+    test "$SOURCE_DATE_EPOCH" -gt 0; \
+    mkdir -p /var/log/apt; \
     test "$TARGETARCH" = "$(dpkg --print-architecture)"; \
     test "$QPDF_DEBIAN_VERSION" = '11.3.0-1+deb12u1'; \
     test "$OCRMYPDF_VERSION" = '17.10.0'; \
@@ -55,6 +63,10 @@ RUN --mount=type=bind,source=docker/base,target=/run/dip-inputs,ro \
       --index-url https://pypi.org/simple --require-hashes --only-binary=:all: --no-cache-dir \
       -r "/run/dip-inputs/worker-$TARGETARCH.txt" \
  && /opt/dip-ocr/bin/python -m pip check \
+ && /opt/dip-ocr/bin/python -B -m compileall -q -f --invalidation-mode checked-hash /opt/dip-ocr/bin /opt/dip-ocr/lib \
+ && find /usr/share/fonts -type d -exec touch -d "@$SOURCE_DATE_EPOCH" {} + \
+ && fc-cache -fs \
+ && fc-match -f '%{family}\n' 'Noto Sans Arabic:lang=ar' | grep -F 'Noto Sans Arabic' \
  && test ! -e /usr/bin/gs \
  && test ! -e /usr/local/bin/gs \
  && test "$(dpkg-query -W -f='${Version}' qpdf)" = "${QPDF_DEBIAN_VERSION}" \

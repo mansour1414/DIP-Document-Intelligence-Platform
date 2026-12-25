@@ -1,4 +1,4 @@
-name: DIP BASE-C-R executor pilot
+name: DIP BASE-C-R worker pilot and executor ARM
 on:
   push:
     branches: [base-c-r/native-20261225-c93a364]
@@ -262,7 +262,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
   worker_amd64_1:
-    if: false && github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c-r/native-20261225-c93a364' && !github.event.deleted
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c-r/native-20261225-c93a364' && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -271,7 +271,7 @@ jobs:
       PASS: "1"
     steps: *native
   executor_amd64_1:
-    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c-r/native-20261225-c93a364' && !github.event.deleted
+    if: false && github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c-r/native-20261225-c93a364' && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -299,7 +299,7 @@ jobs:
       PASS: "1"
     steps: *native
   executor_arm64_1:
-    if: false && github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c-r/native-20261225-c93a364' && !github.event.deleted
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c-r/native-20261225-c93a364' && !github.event.deleted
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -319,7 +319,7 @@ jobs:
     steps: *native
   worker_amd64_2:
     needs: worker_amd64_1
-    if: false && github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c-r/native-20261225-c93a364' && !github.event.deleted
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c-r/native-20261225-c93a364' && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -329,7 +329,7 @@ jobs:
     steps: *native
   executor_amd64_2:
     needs: executor_amd64_1
-    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c-r/native-20261225-c93a364' && !github.event.deleted
+    if: false && github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c-r/native-20261225-c93a364' && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -359,7 +359,7 @@ jobs:
     steps: *native
   executor_arm64_2:
     needs: executor_arm64_1
-    if: false && github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c-r/native-20261225-c93a364' && !github.event.deleted
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c-r/native-20261225-c93a364' && !github.event.deleted
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
