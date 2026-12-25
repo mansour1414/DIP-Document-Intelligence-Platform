@@ -57,6 +57,8 @@ COPY . .
 # `DATABASE_URL` is deliberately not provided: `prisma generate` never connects, and
 # passing a placeholder here would invite the belief that a real one is needed to build.
 RUN ./node_modules/.bin/prisma generate
+# Verify the target native compiler in the builder, before Next can select a fallback.
+RUN node -e "const id='@next/swc-linux-'+process.arch+'-musl'; const swc=require(id); if(typeof swc.transformSync!=='function') process.exit(1); console.log('SWC_NATIVE', id, require(id+'/package.json').version)"
 RUN npm run build
 
 # Production image, copy all the files and run next

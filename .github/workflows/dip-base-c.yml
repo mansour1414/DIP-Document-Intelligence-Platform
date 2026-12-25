@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   app_amd64_1:
-    if: false && github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -145,6 +145,16 @@ jobs:
             -f "$RUNNER_TEMP/src/$df" -t "$image" "$RUNNER_TEMP/src"
           docker image inspect "$image" | jq -e '.[0]|{Id,Os,Architecture,RootFS,Size,User:.Config.User}' > "$ev/image.json"
           jq -e --arg arch "$ARCH" '.Os=="linux" and .Architecture==$arch' "$ev/image.json"
+          # Compare the final filesystem independently of layer timestamps and tar order.
+          cid=$(docker create --read-only --network none --cap-drop ALL --security-opt no-new-privileges "$image")
+          docker export "$cid" | python3 -c '
+          import hashlib,json,sys,tarfile
+          with tarfile.open(fileobj=sys.stdin.buffer, mode="r|") as archive:
+              for item in archive:
+                  digest=hashlib.file_digest(archive.extractfile(item),"sha256").hexdigest() if item.isfile() else None
+                  print(json.dumps([item.name,item.type.hex(),item.mode,item.uid,item.gid,item.linkname,digest],ensure_ascii=True))
+          ' | LC_ALL=C sort > "$ev/filesystem.jsonl"
+          test -s "$ev/filesystem.jsonl"
           echo "BUILD_DONE $TARGET $ARCH $PASS"
       - name: Offline synthetic smoke
         shell: bash
@@ -167,7 +177,7 @@ jobs:
                 probe node scripts/verify-prisma-artifact-runtime.mjs /app
                 probe node -e 'console.log(require("next/package.json").version); const sharp=require("sharp"); console.log(sharp.versions.sharp); sharp({create:{width:2,height:2,channels:3,background:"#fff"}}).png().toBuffer().then(x=>{if(!x.length)process.exit(1)})'
                 probe sh -ec 'node server.js & pid=$!; trap "kill $pid 2>/dev/null || true" EXIT; node -e "let i=0; const t=setInterval(()=>{if(++i>30)process.exit(1); const c=require(\"node:net\").connect(3000,\"127.0.0.1\",()=>{c.end();process.exit(0)}); c.on(\"error\",()=>{})},500)"'
-                timeout 180 docker run "${opts[@]}" -v "$GITHUB_WORKSPACE/scripts/smoke-pdf-worker-artifact.mjs:/tmp/smoke.mjs:ro" --entrypoint node "$image" /tmp/smoke.mjs /app --in-place
+                timeout 180 docker run "${opts[@]}" -v "$GITHUB_WORKSPACE/scripts/smoke-pdf-worker-artifact.mjs:/app/scripts/base-c-smoke.mjs:ro" --entrypoint node "$image" /app/scripts/base-c-smoke.mjs /app --in-place
                 ;;
               worker)
                 probe python3 -m pip check
@@ -253,7 +263,7 @@ jobs:
       PASS: "1"
     steps: *native
   executor_amd64_1:
-    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    if: false && github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -263,7 +273,7 @@ jobs:
     steps: *native
   app_arm64_1:
     needs: app_amd64_1
-    if: false && github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -283,7 +293,7 @@ jobs:
     steps: *native
   executor_arm64_1:
     needs: executor_amd64_1
-    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    if: false && github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -293,7 +303,7 @@ jobs:
     steps: *native
   app_amd64_2:
     needs: app_amd64_1
-    if: false && github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -313,7 +323,7 @@ jobs:
     steps: *native
   executor_amd64_2:
     needs: executor_amd64_1
-    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    if: false && github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -323,7 +333,7 @@ jobs:
     steps: *native
   app_arm64_2:
     needs: app_arm64_1
-    if: false && github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
@@ -343,7 +353,7 @@ jobs:
     steps: *native
   executor_arm64_2:
     needs: executor_arm64_1
-    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
+    if: false && github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/base-c/native-20261225-3e7c8c5' && !github.event.deleted
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
