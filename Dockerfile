@@ -27,7 +27,8 @@
 # `node server.js` entrypoint are unchanged.
 
 FROM docker.io/library/node:22.24.0-alpine3.25@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS base
-RUN test "$(node --version)" = v22.24.0 \
+# Keep the transient npm/npx bytecode outside the runtime filesystem.
+RUN --mount=type=tmpfs,target=/tmp test "$(node --version)" = v22.24.0 \
  && test "$(npm --version)" = 10.9.9 \
  && test "$(npx --version)" = 10.9.9
 
@@ -59,7 +60,10 @@ COPY . .
 RUN ./node_modules/.bin/prisma generate
 # Verify the target native compiler in the builder, before Next can select a fallback.
 RUN node -e "const id='@next/swc-linux-'+process.arch+'-musl'; const swc=require(id); if(typeof swc.transformSync!=='function') process.exit(1); console.log('SWC_NATIVE', id, require(id+'/package.json').version)"
-RUN npm run build
+# Public source identity only. Do not pass encryption material into this build.
+ARG DIP_BUILD_REVISION
+RUN npm run build \
+ && if [ -n "$DIP_BUILD_REVISION" ]; then test "$(cat .next/BUILD_ID)" = "$DIP_BUILD_REVISION"; fi
 
 # Production image, copy all the files and run next
 FROM base AS runner

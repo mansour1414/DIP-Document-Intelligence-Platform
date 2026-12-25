@@ -235,7 +235,14 @@ const PRISMA_RUNTIME_TRACING = [
   "./node_modules/pg-types/node_modules/postgres-array/**/*",
 ] as const;
 
+// Docker can supply the reviewed source revision. Non-image builds keep Next defaults.
+const buildRevision = process.env.DIP_BUILD_REVISION;
+if (buildRevision && !/^[0-9a-f]{40}$/.test(buildRevision)) {
+  throw new Error("Invalid DIP build revision");
+}
+
 const nextConfig: NextConfig = {
+  ...(buildRevision ? { generateBuildId: async () => buildRevision } : {}),
   output: "standalone",
   // R7C.3: see `PRISMA_EXTERNAL_PACKAGES`. These must be external, not bundled, so the
   // file tracer emits each one with its real dependency closure instead of webpack
