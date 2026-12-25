@@ -44,7 +44,8 @@
 #
 # One multi-platform index for the entire GNU build. No overridable image argument.
 FROM docker.io/library/node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS node-base
-RUN test "$(node --version)" = v22.24.0 \
+# Keep the transient npm/npx bytecode outside the runtime filesystem.
+RUN --mount=type=tmpfs,target=/tmp test "$(node --version)" = v22.24.0 \
  && test "$(npm --version)" = 10.9.9 \
  && test "$(npx --version)" = 10.9.9
 
