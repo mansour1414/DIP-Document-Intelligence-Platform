@@ -93,15 +93,23 @@ jobs:
           export DOCKER_HOST=unix:///run/dip-ci.sock
           printf 'DOCKER_CONFIG=%s\nDOCKER_HOST=%s\n' "$DOCKER_CONFIG" "$DOCKER_HOST" >> "$GITHUB_ENV"
           echo '{}' > "$pkg/empty.json"
+          containerd --version | grep -F 2.4.4
+          printf '%s\n' 'version = 3' 'disabled_plugins = ["io.containerd.grpc.v1.cri", "io.containerd.cri.v1.images", "io.containerd.cri.v1.runtime"]' > "$pkg/ctr.toml"
+          sudo -n env PATH="$pkg/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin" "$pkg/usr/bin/containerd" \
+            --config "$pkg/ctr.toml" --root "$pkg/ctr-data" --state /run/dip-ctr \
+            --address /run/dip-ctr.sock > "$pkg/ctr.log" 2>&1 </dev/null &
+          for attempt in {1..20}; do if test -S /run/dip-ctr.sock; then break; fi; sleep 1; done
+          test -S /run/dip-ctr.sock
           sudo -n env PATH="$pkg/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin" "$pkg/usr/bin/dockerd" \
             --group docker --config-file "$pkg/empty.json" --host="$DOCKER_HOST" --exec-root=/run/dip-ci \
             --data-root="$pkg/data" --pidfile=/run/dip-ci.pid --bridge=docker0 \
             --iptables=false --ip6tables=false --ip-forward=false --ip-masq=false --userland-proxy=false \
-            --containerd-namespace=dip-ci --containerd-plugins-namespace=dip-ci-plugins \
+            --containerd=/run/dip-ctr.sock --containerd-namespace=dip-ci --containerd-plugins-namespace=dip-ci-plugins \
             > "$pkg/daemon.log" 2>&1 </dev/null &
           for attempt in {1..30}; do if docker info >/dev/null 2>&1; then break; fi; sleep 1; done
           if ! docker info >/dev/null; then grep -Ei 'failed to start daemon|^error|level=fatal' "$pkg/daemon.log" | tail -5; exit 1; fi
           docker version --format '{{json .Server.Components}}' | tee "$ev/engine.json" | jq -e 'any(.[]; .Name=="containerd" and (.Version|endswith("2.4.4"))) and any(.[]; .Name=="runc" and (.Version|endswith("1.6.1")))'
+          jq -r '.[] | [.Name,.Version] | @tsv' "$ev/engine.json"
           test "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" = "linux/$ARCH"
           docker buildx version | grep -F v0.39.1
           engine=$(docker version --format '{{.Server.Version}}')
