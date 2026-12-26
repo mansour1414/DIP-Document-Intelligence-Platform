@@ -26,7 +26,30 @@
 # Non-root runtime (uid 1001), the standalone output model, port 3000, and the
 # `node server.js` entrypoint are unchanged.
 
-FROM docker.io/library/node:22.24.0-alpine3.25@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS base
+FROM docker.io/library/node:22.24.0-alpine3.25@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS upstream
+
+# Fetch only the pinned Alpine packages. No downloaded bytes reach a runtime layer.
+FROM upstream AS busybox-inputs
+ARG TARGETARCH
+RUN --mount=type=bind,source=docker/base,target=/pins,ro \
+    set -eu; \
+    case "$TARGETARCH" in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; *) exit 1 ;; esac; \
+    test "$(apk --print-arch)" = "$arch"; \
+    mkdir /apks; cd /apks; \
+    for name in busybox busybox-binsh ssl_client; do \
+      file="$name-1.38.0-r13.apk"; \
+      node -e 'const [arch,file]=process.argv.slice(1); fetch("https://dl-cdn.alpinelinux.org/alpine/v3.25/main/"+arch+"/"+file,{redirect:"error",signal:AbortSignal.timeout(60000)}).then(async r=>{if(!r.ok) throw Error(String(r.status)); require("node:fs").writeFileSync(file,Buffer.from(await r.arrayBuffer()))})' "$arch" "$file"; \
+    done; \
+    sha256sum -c "/pins/alpine-$TARGETARCH.sha256"
+
+FROM upstream AS base
+RUN --network=none --mount=type=bind,from=busybox-inputs,source=/apks,target=/apks,ro \
+    set -eu; \
+    apk verify /apks/*.apk; \
+    apk add --no-network --no-cache /apks/*.apk; \
+    for name in busybox busybox-binsh ssl_client; do \
+      apk info -e "$name=1.38.0-r13"; \
+    done
 # Keep the transient npm/npx bytecode outside the runtime filesystem.
 RUN --mount=type=tmpfs,target=/tmp test "$(node --version)" = v22.24.0 \
  && test "$(npm --version)" = 10.9.9 \
