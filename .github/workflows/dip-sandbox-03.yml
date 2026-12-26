@@ -1,0 +1,355 @@
+name: DIP Sandbox 03 synthetic qualification
+on:
+  push:
+    branches: [wave08/sandbox-20261226-d2b334f]
+permissions: {}
+jobs:
+  qualify:
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.event.created && github.run_attempt == '1' && github.ref == 'refs/heads/wave08/sandbox-20261226-d2b334f'
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify runner and isolate synthetic signals
+        env:
+          PLATFORM: ${{ runner.environment }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          ulimit -c 0
+          export PATH=/usr/bin:/bin
+          test "$PLATFORM" = github-hosted
+          test "$RUNNER_ARCH" = X64
+          test "$RUNNER_OS" = Linux
+          echo "SB8_IMAGE $ImageOS $ImageVersion"
+          test "$ImageOS" = ubuntu24
+          test "$ImageVersion" = 20261129.29.1
+          cd /tmp
+          /usr/bin/sha256sum -c - <<'PINNED'
+          e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f  /usr/bin/python3.12
+          b4d9140a7797ccf3ac14f5d9d579b64f157111662940cb8330c632b11a8cea8e  /usr/lib/x86_64-linux-gnu/libseccomp.so.2.5.5
+          6ae6665cc51295ea8aaba94a3377dafa563f950aafc6296c0704fb33401a31ff  /usr/bin/sudo
+          755a371e86cc9f564ab54f66140747700fb0a103f698f659f2060f707897e09a  /usr/lib/x86_64-linux-gnu/libc.so.6
+          aad3e24f186e6c0a1c7efa8f16004f951f527db86f6451d30118657384a456c1  /usr/lib/python3.12/lib-dynload/_ctypes.cpython-312-x86_64-linux-gnu.so
+          12690a043dfd555a6c14ccc1564f5649c18f1762c0d6ff66729948130898ec52  /usr/bin/timeout
+          886e5fa8be716b03eeda48856e0f04493f2969fc148fb7812594ffac647fa050  /usr/bin/env
+          cc2a19017c37132e4ad46c1fbddea6472262d0a62a0b8585c383706c20005ea1  /usr/bin/dpkg-query
+          bc5945feb8bd26203ebfafea5ce1878bb2e32cb8fb50ab7ae395cfb1e1aaaef1  /usr/bin/bash
+          4d2db56c867e5324e0084c9e897f6360d37517de77ac96f2bd31494223d69a60  /usr/bin/sha256sum
+          00f593fe192f2851b8ce23b25cec2488d769beb5a8f63e8c9e563071e1075153  /usr/lib/x86_64-linux-gnu/libffi.so.8.1.4
+          567180a568ad6af680314fdcb4d963246985e682b28a9e8fafed8b09abbd50af  /usr/bin/dpkg
+          PINNED
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' python3.12-minimal)" = "3.12.3-1ubuntu0.17"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libpython3.12-stdlib)" = "3.12.3-1ubuntu0.17"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libpython3.12-minimal)" = "3.12.3-1ubuntu0.17"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libseccomp2)" = "2.5.5-1ubuntu3.1"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libc6)" = "2.39-0ubuntu8.12"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libffi8)" = "3.4.6-1build1"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' sudo)" = "1.9.15p5-3ubuntu5.24.04.4"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' coreutils)" = "9.4-3ubuntu6.3"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' bash)" = "5.2.21-2ubuntu4"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' dpkg)" = "1.22.6ubuntu6.6"
+          echo "SB8_VERIFIED v1"
+          /usr/bin/sudo -n /usr/bin/env -i PATH=/usr/bin:/bin LANG=C /usr/bin/timeout -k 2s 75s /usr/bin/python3.12 -I -S -B - <<'TRUSTED'
+          import os,sys,time,stat,signal,struct,select,json,hashlib,errno,socket,ctypes as c,resource,tempfile,shutil
+          from pathlib import Path
+          C=c.CDLL(None,use_errno=True)
+          S=c.CDLL("libseccomp.so.2",use_errno=True)
+          P=Path
+          def ok(v):
+              if not v: raise RuntimeError("contract")
+          def call(v):
+              if v<0: raise OSError(c.get_errno(),"system")
+              return v
+          def h(b):return hashlib.sha256(b).hexdigest()
+          def log(key,**d):
+              b=json.dumps([key,d],sort_keys=True,separators=(",",":"))
+              print("SB8",h(b.encode()),b,flush=True)
+          def kv(p):return {v.split()[0]:int(v.split()[1]) for v in p.read_text().splitlines()}
+          resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+          ok(sys.version_info[:3]==(3,12,3) and os.uname().machine=="x86_64")
+          ok(os.geteuid()==0 and len(os.listdir("/proc/self/task"))==1)
+          host=P("/sys/fs/cgroup")
+          ok({"cpu","memory","pids"}<=set((host/"cgroup.controllers").read_text().split()))
+          # Only an ephemeral test scope is modified. Never modify parent controllers.
+          ap=P("/sys/module/apparmor/parameters/enabled")
+          mem={l.split(':')[0]:int(l.split()[1]) for l in P('/proc/meminfo').read_text().splitlines() if l.startswith(('MemAvailable:','MemTotal:'))}
+          log("host",arch="x86_64",cpu=len(os.sched_getaffinity(0)),ramKiB=mem,free=shutil.disk_usage('/tmp').free,kernel=os.uname().release,apparmor=ap.exists() and ap.read_text().strip()=='Y',docker=P('/usr/bin/docker').exists(),cgroup=2)
+          last=int(P("/proc/sys/kernel/cap_last_cap").read_text())
+          tmp=P(tempfile.mkdtemp(prefix="dip-sb8-",dir="/tmp"))
+          cg=host/tmp.name
+          base=tmp/'root'
+          markers={'credential-synthetic': 'DIP-SYNTHETIC-ONLY credential-synthetic Wave07', 'forbidden-environment': 'DIP-SYNTHETIC-ONLY forbidden-environment Wave07', 'guest-parent-only': 'DIP-SYNTHETIC-ONLY guest-parent-only Wave07', 'host-only': 'DIP-SYNTHETIC-ONLY host-only Wave07', 'restore-marker': 'DIP-SYNTHETIC-ONLY restore-marker Wave07', 'workspace-positive': 'DIP-SYNTHETIC-ONLY workspace-positive Wave07'}
+          outside=[tmp/k for k in ("host-only","guest-parent-only","credential-synthetic")]
+          envmarker=markers['forbidden-environment']
+          def sandbox():
+              # Preparation only, prior to calling the synthetic payload.
+              call(C.unshare(0x20000|0x40000000|0x08000000|0x04000000|0x20000000))
+              call(C.mount(None,b"/",None,0x40000|0x4000,None))
+              os.chdir(base)
+              call(C.mount(b"tmpfs",b".",b"tmpfs",14,b"size=2m,nr_inodes=32,mode=0755"))
+              os.chdir(base)
+              for name in ("old","work","control"):os.mkdir(name)
+              os.chmod("control",0o777)
+              call(C.mount(b"tmpfs",b"work",b"tmpfs",14,b"size=8m,nr_inodes=64,mode=0777"))
+              call(C.syscall(155,b".",b"old"))
+              os.chdir("/")
+              call(C.umount2(b"/old",2))
+              os.rmdir("/old")
+              call(C.mount(None,b"/",None,32|15,None))
+              if os.fork():os._exit(0)
+              os.chdir("/work")
+              ok(set(os.environ)<={'PATH','LANG','LC_CTYPE','DIP_CANARY'})
+              os.environ.clear()
+              os.environ['LANG']='C'
+              for cap in range(last+1):call(C.prctl(24,cap,0,0,0))
+              os.setgroups([])
+              os.setresgid(65534,65534,65534)
+              os.setresuid(65534,65534,65534)
+              call(C.prctl(38,1,0,0,0))
+              S.seccomp_init.restype=c.c_void_p
+              policy=c.c_void_p(S.seccomp_init(0x50000|errno.EPERM))
+              ok(policy.value)
+              for name in """read write close lseek fstat newfstatat statx getdents64 openat
+                  rename renameat renameat2 unlink unlinkat statfs fstatfs fcntl ioctl
+                  brk mmap munmap mremap madvise mprotect futex getrandom getpid getppid
+                  gettid getuid geteuid getgid getegid getgroups wait4 exit exit_group
+                  rt_sigaction rt_sigreturn rt_sigprocmask set_robust_list rseq clock_nanosleep
+                  nanosleep clock_gettime getrusage restart_syscall""".split():
+                  nr=S.seccomp_syscall_resolve_name(name.encode())
+                  ok(nr>=0 and S.seccomp_rule_add(policy,0x7fff0000,nr,0)==0)
+              # Only ordinary fork semantics (glibc fork uses clone with SIGCHLD).
+              class Arg(c.Structure):
+                  _fields_=[("arg",c.c_uint),("op",c.c_uint),("a",c.c_uint64),("b",c.c_uint64)]
+              for flags in (17,0x01200011):
+                  arg=Arg(0,4,flags,0)
+                  ok(S.seccomp_rule_add_array(policy,0x7fff0000,56,1,c.byref(arg))==0)
+              ok(S.seccomp_rule_add(policy,0x7fff0000,57,0)==0)
+              ok(S.seccomp_load(policy)==0)
+              S.seccomp_release(policy)
+              payload()
+          def send(**d):
+              os.write(1,(json.dumps(d)+"\n").encode())
+              ok(os.read(0,1)==b'x')
+          def err(fn):
+              try:fn();return 0
+              except OSError as e:return e.errno
+          def payload():
+              send(ready=True,uid=os.getuid(),env=os.environ=={'LANG':'C'},pid=os.getpid())
+              deny=[err(lambda:p.read_bytes()) for p in outside]
+              writes=[err(lambda:os.open(str(p),os.O_WRONLY)) for p in outside]
+              ro=err(lambda:os.open("/control/probe",os.O_WRONLY|os.O_CREAT,0o600))
+              sockets=[err(lambda:socket.socket(f,socket.SOCK_STREAM)) for f in (socket.AF_UNIX,socket.AF_INET,socket.AF_INET6)]
+              def probe(addr):
+                  with socket.socket(socket.AF_INET,socket.SOCK_STREAM)as so:so.connect(addr)
+              # Documentation-only TEST-NET endpoints. Never contact real metadata.
+              net=[err(lambda:probe(dest))for dest in (("192.0.2.1",80),("198.51.100.1",443))]
+              neg=err(lambda:call(C.uname(c.create_string_buffer(512))))
+              test=P("positive")
+              test.write_bytes(markers['workspace-positive'].encode())
+              test.rename('observed')
+              send(read=deny,write=writes,ro=ro,sockets=sockets,net=net,blocked=neg)
+              P('observed').unlink()
+              with open('volume','wb',buffering=0)as f:
+                  def fill():
+                      for _ in range(144):f.write(b'v'*65536)
+                  space=err(fill)
+              send(space=space)
+              os.unlink('volume')
+              def many():
+                  for j in range(65):P(str(j)).write_bytes(b'')
+              inodes=err(many)
+              send(inodes=inodes)
+              for j in os.listdir('.'):os.unlink(j)
+              send(cpu_start=True)
+              t=time.monotonic()
+              while time.monotonic()-t<2:pass
+              send(cpu_end=True)
+              # A single bounded child, isolated memory cgroup. No group-wide OOM.
+              pid=os.fork()
+              if pid==0:
+                  try:
+                      m=bytearray(160*1024*1024)
+                      os._exit(30)
+                  except MemoryError:os._exit(31)
+              _,s=os.waitpid(pid,0)
+              send(ram_exit=os.waitstatus_to_exitcode(s))
+              # Two generations plus one sleeper, at most one surplus attempt.
+              if os.fork()==0:
+                  if os.fork()==0:time.sleep(10);os._exit(0)
+                  time.sleep(10);os._exit(0)
+              time.sleep(.25)
+              if os.fork()==0:time.sleep(10);os._exit(0)
+              time.sleep(.2)
+              try:
+                  if os.fork()==0:os._exit(0)
+                  code=0
+              except OSError as ex:code=ex.errno
+              P('restore').write_bytes(markers['restore-marker'].encode())
+              send(pids=code)
+              time.sleep(10)
+              os._exit(40)
+          result={}
+          def verdict(i,test,**facts):
+              result[str(i)]=bool(test)
+              log("SB-%02d"%i,passed=bool(test),**facts)
+          def status(pid):
+              return {k:v.strip() for k,v in (l.split(':',1) for l in P('/proc',str(pid),'status').read_text().splitlines())}
+          def procs():
+              return [int(p)for p in (cg/'cgroup.procs').read_text().split()]
+          def child_error(e):
+              t=e.__traceback__
+              while t.tb_next:t=t.tb_next
+              os.write(1,(json.dumps(dict(setup_error=type(e).__name__,line=t.tb_lineno,code=getattr(e,'errno',None)))+'\n').encode())
+              os._exit(2)
+          def attestation(pid):
+              d=status(pid)
+              return all(d[k].split()==['65534']*4 for k in ('Uid','Gid')) and d['Groups']=='' and d["NoNewPrivs"]=="1" and d["Seccomp"]=="2" and all(int(d[k],16)==0 for k in ('CapInh','CapPrm','CapEff','CapBnd','CapAmb'))
+          def childclose(r1,w1):
+              os.dup2(r1,0);os.dup2(w1,1);os.dup2(os.open('/dev/null',os.O_WRONLY),2)
+              os.closerange(3,1048576)
+              ok(os.read(0,1)==b'x')
+              sandbox()
+          def getrow():
+              ok(select.select([recv],[],[],12)[0])
+              data=os.read(recv,1024)
+              ok(data.endswith(b'\n'))
+              row=json.loads(data)
+              if "setup_error"in row:
+                  log("stage-error",**row)
+                  raise RuntimeError("probe stopped")
+              return row
+          def advance():
+              os.write(go,b'x')
+              return getrow()
+          def observer():
+              global go,recv
+              call(C.prctl(36,1,0,0,0))
+              base.mkdir()
+              for p in outside:p.write_text(markers[p.name])
+              ok(all(p.read_text()==markers[p.name] for p in outside))
+              cg.mkdir()
+              for file,val in [('memory.max','134217728'),('memory.swap.max','0'),('pids.max','4'),('cpu.max','25000 100000')]:
+                  (cg/file).write_text(val)
+                  ok((cg/file).read_text().strip()==val)
+              r1,go=os.pipe()
+              recv,w1=os.pipe()
+              os.environ['DIP_CANARY']=envmarker
+              boot=os.fork()
+              if not boot:
+                  try:childclose(r1,w1)
+                  except BaseException as e:child_error(e)
+                  os._exit(3)
+              os.close(r1);os.close(w1)
+              (cg/'cgroup.procs').write_text(str(boot))
+              first=advance()
+              ok(os.waitpid(boot,0)[1]==0 and first['ready'])
+              main,=procs()
+              proc=P('/proc',str(main))
+              root=proc/'root'
+              work=root/'work'
+              ns={n:os.readlink(proc/'ns'/n)!=os.readlink('/proc/self/ns/'+n)for n in ['pid','mnt','net','ipc','uts']}
+              mounts=[l.split() for l in (proc/'mountinfo').read_text().splitlines()]
+              tree={row[4]:row[row.index('-')+1] for row in mounts}
+              clean=tree=={'/':'tmpfs','/work':'tmpfs'} and sorted(os.listdir(root))==['control','work']
+              fds=[os.readlink(p)for p in (proc/'fd').iterdir()]
+              pipes=len(fds)==3 and sum(x.startswith('pipe:')for x in fds)==2 and '/dev/null' in fds
+              ident=attestation(main)
+              iface=[l.split(':')[0].strip()for l in (proc/'net/dev').read_text().splitlines()[2:]]
+              no_route=len((proc/'net/route').read_text().splitlines())<=1
+              no6=not any(l.split()[-1]!='lo' for l in (proc/'net/ipv6_route').read_text().splitlines() if l.strip())
+              log('guard',namespaces=ns,mounts_clean=clean,isolatedFD=pipes,identity=ident,loopback_only=iface==['lo'],no_routes=no_route and no6)
+              ok(all(ns.values()) and clean and pipes and ident and no_route and no6 and iface==['lo'])
+              ino=call(C.inotify_init1(os.O_NONBLOCK|os.O_CLOEXEC))
+              call(C.inotify_add_watch(ino,os.fsencode(work),0x3ce))
+              v=advance()
+              obs=(work/'observed').read_text()==markers['workspace-positive']
+              flags=0
+              while True:
+                  try:events=os.read(ino,32768)
+                  except BlockingIOError:break
+                  off=0
+                  while off<len(events):
+                      wd,flags1,cookie,n=struct.unpack_from('iIII',events,off)
+                      flags|=flags1;off+=16+n
+              os.close(ino)
+              ok(all(p.read_text()==markers[p.name] for p in outside))
+              verdict(1,ident and first['uid']==65534 and first['pid']==1,uid=first['uid'],pidns=first['pid'])
+              verdict(2,v['ro']==errno.EROFS and any(row[4]=='/'and'ro'in row[5].split(',')for row in mounts),errno=v['ro'])
+              verdict(3,obs and clean,marker=obs,fstype=tree['/work'])
+              verdict(4,clean and all(v['read'])and all(v['write']),read_errno=v['read'],write_errno=v['write'],unchanged=True)
+              verdict(5,pipes and clean and v['sockets'][0]==errno.EPERM,unix_errno=v['sockets'][0],fds=len(fds))
+              verdict(6,clean and pipes and first['env'] and v['read'][2]==errno.ENOENT,synthetic_errno=v['read'][2],clean_launch=True)
+              verdict(7,first['env'] and os.environ['DIP_CANARY']==envmarker,allowlist=first['env'])
+              denied=ns['net'] and no_route and no6 and iface==['lo'] and v['sockets'][1:]==[1,1]
+              verdict(8,denied and v['net'][0]==1,synthetic_metadata_errno=v['net'][0],actual_metadata_contact=False)
+              verdict(9,denied and v['net'][1]==1,inet_errno=v['sockets'][1:],testnet_errno=v['net'][1])
+              verdict(16,ident and v['blocked']==1,capabilities_zero=ident,seccomp=2,nnp=1,harmless_denial=v['blocked'])
+              disk=advance()
+              a=os.statvfs(work)
+              left=a.f_bavail*a.f_frsize
+              inode=advance()
+              b=os.statvfs(work)
+              verdict(13,left==0 and b.f_ffree==0 and disk['space']==inode['inodes']==errno.ENOSPC and b.f_bavail>0 and a.f_ffree>0,freeBytes=left,freeInodes=b.f_ffree,bytesLimit=a.f_blocks*a.f_frsize,inodesLimit=b.f_files,errors=[disk['space'],inode['inodes']])
+              ok(advance()['cpu_start'])
+              cpu=kv(cg/'cpu.stat');t=time.monotonic()
+              ok(advance()['cpu_end'])
+              elapsed=time.monotonic()-t;stats=kv(cg/'cpu.stat')
+              used=(stats['usage_usec']-cpu['usage_usec'])/1e6
+              throttle=stats['nr_throttled']-cpu['nr_throttled']
+              verdict(10,0<used<=elapsed*.25+.055 and elapsed>=2 and throttle>0,wall=round(elapsed,4),cpu=used,throttled=throttle)
+              ram=advance()
+              me=kv(cg/'memory.events')
+              verdict(11,ram['ram_exit']==-9 and me.get('oom_kill',0)>0 and me['max']>0,exit=ram['ram_exit'],oom_kill=me.get('oom_kill',0),max_events=me['max'],peak=int((cg/'memory.peak').read_text()))
+              kids=advance()
+              ids=procs()
+              edges={i:int(status(i)['PPid']) for i in ids}
+              grand=any(p!=main and edges.get(p)==main for p in edges.values())
+              pe=kv(cg/'pids.events')['max']
+              verdict(12,len(ids)==4 and kids['pids']==errno.EAGAIN and pe>=1,active=len(ids),denied=pe,errno=kids['pids'])
+              audit=(flags&0x1c2)==0x1c2 and not flags&0x4000 and grand and all(attestation(i)for i in ids)
+              verdict(17,audit,inotify=flags,create=bool(flags&256),modify=bool(flags&2),rename=bool(flags&128),grandchild=grand,processes=len(ids))
+              ok((work/'restore').read_text()==markers['restore-marker'])
+              watch=[os.pidfd_open(i) for i in ids]
+              start=time.monotonic()
+              os.write(go,b'x')
+              premature=bool(select.select(watch,[],[],3)[0])
+              dt=time.monotonic()-start
+              (cg/'cgroup.kill').write_text('1')
+              verdict(14,not premature and 2.98<=dt<=3.5,elapsed=round(dt,4),early=premature)
+              limit=time.monotonic()+3
+              while kv(cg/'cgroup.events')['populated'] and time.monotonic()<limit:time.sleep(.02)
+              stopped=len(select.select(watch,[],[],.3)[0])
+              for fd in watch:os.close(fd)
+              verdict(15,grand and stopped==4 and not kv(cg/'cgroup.events')['populated'] and not procs(),signaled=stopped,populated=kv(cg/'cgroup.events')['populated'])
+              os.close(go);os.close(recv)
+          def cleanup():
+              if cg.exists():
+                  if procs():(cg/'cgroup.kill').write_text('1')
+                  deadline=time.monotonic()+3
+                  while kv(cg/'cgroup.events')['populated'] and time.monotonic()<deadline:time.sleep(.02)
+                  ok(not procs() and not kv(cg/'cgroup.events')['populated'])
+                  cg.rmdir()
+              while True:
+                  try:
+                      if not os.waitpid(-1,os.WNOHANG)[0]:break
+                  except ChildProcessError:break
+              empty=base.is_dir() and not os.listdir(base) and not os.path.ismount(base)
+              for p in outside:
+                  if p.exists():
+                      ok(p.read_text()==markers[p.name]);p.unlink()
+              if base.exists():base.rmdir()
+              tmp.rmdir()
+              verdict(18,empty and result.get('15',False) and not tmp.exists() and not cg.exists(),mount_gone=empty,scope_gone=not cg.exists(),scratch_gone=not tmp.exists())
+          def error8(e):
+              t=e.__traceback__
+              while t.tb_next:t=t.tb_next
+              log("error",error=type(e).__name__,line=t.tb_lineno,code=getattr(e,"errno",None))
+          try:observer()
+          except BaseException as ex:error8(ex)
+          finally:
+              try:cleanup()
+              except BaseException as ex:error8(ex)
+          log("end",passed=sum(result.values()),recorded=len(result))
+          sys.exit(0 if len(result)==18 and all(result.values()) else 1)
+          TRUSTED
