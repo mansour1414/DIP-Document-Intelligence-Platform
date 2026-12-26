@@ -1,0 +1,596 @@
+name: DIP Wave 11 isolated Linux calibration
+on:
+  push:
+    branches: [wave11/calibration-20261226-d2b334f]
+permissions: {}
+jobs:
+  qualify:
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.event.created && github.run_attempt == '1' && github.ref == 'refs/heads/wave11/calibration-20261226-d2b334f'
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify runner and isolate synthetic signals
+        env:
+          PLATFORM: ${{ runner.environment }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          ulimit -c 0
+          export PATH=/usr/bin:/bin
+          test "$PLATFORM" = github-hosted
+          test "$RUNNER_ARCH" = X64
+          test "$RUNNER_OS" = Linux
+          echo "W11_IMAGE $ImageOS $ImageVersion"
+          test "$ImageOS" = ubuntu24
+          test "$ImageVersion" = 20261129.29.1
+          cd /tmp
+          /usr/bin/sha256sum -c - <<'PINNED'
+          e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f  /usr/bin/python3.12
+          b4d9140a7797ccf3ac14f5d9d579b64f157111662940cb8330c632b11a8cea8e  /usr/lib/x86_64-linux-gnu/libseccomp.so.2.5.5
+          6ae6665cc51295ea8aaba94a3377dafa563f950aafc6296c0704fb33401a31ff  /usr/bin/sudo
+          755a371e86cc9f564ab54f66140747700fb0a103f698f659f2060f707897e09a  /usr/lib/x86_64-linux-gnu/libc.so.6
+          aad3e24f186e6c0a1c7efa8f16004f951f527db86f6451d30118657384a456c1  /usr/lib/python3.12/lib-dynload/_ctypes.cpython-312-x86_64-linux-gnu.so
+          12690a043dfd555a6c14ccc1564f5649c18f1762c0d6ff66729948130898ec52  /usr/bin/timeout
+          886e5fa8be716b03eeda48856e0f04493f2969fc148fb7812594ffac647fa050  /usr/bin/env
+          cc2a19017c37132e4ad46c1fbddea6472262d0a62a0b8585c383706c20005ea1  /usr/bin/dpkg-query
+          bc5945feb8bd26203ebfafea5ce1878bb2e32cb8fb50ab7ae395cfb1e1aaaef1  /usr/bin/bash
+          4d2db56c867e5324e0084c9e897f6360d37517de77ac96f2bd31494223d69a60  /usr/bin/sha256sum
+          00f593fe192f2851b8ce23b25cec2488d769beb5a8f63e8c9e563071e1075153  /usr/lib/x86_64-linux-gnu/libffi.so.8.1.4
+          567180a568ad6af680314fdcb4d963246985e682b28a9e8fafed8b09abbd50af  /usr/bin/dpkg
+          28f957c227012de0b18d1bd7fff2d396cb693ea60ed8013be68de071e84b5001  /usr/bin/strace
+          PINNED
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' python3.12-minimal)" = "3.12.3-1ubuntu0.17"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libpython3.12-stdlib)" = "3.12.3-1ubuntu0.17"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libpython3.12-minimal)" = "3.12.3-1ubuntu0.17"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libseccomp2)" = "2.5.5-1ubuntu3.1"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libc6)" = "2.39-0ubuntu8.12"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libffi8)" = "3.4.6-1build1"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' sudo)" = "1.9.15p5-3ubuntu5.24.04.4"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' coreutils)" = "9.4-3ubuntu6.3"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' bash)" = "5.2.21-2ubuntu4"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' dpkg)" = "1.22.6ubuntu6.6"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' strace)" = "6.8-0ubuntu2"
+          echo 'W11_verified 13 11'
+          inputs=$(mktemp -d /tmp/dip11in.XXXXXXXX)
+          trap 'rm -f -- "$inputs"/da0a1c98e295b19bf90c5840431e659b00b7b814a34fb0f154b38040131cf2a1 "$inputs"/25ad975b7712601868a3a575df797d4f90fd9a626aae8f4696e85363030992ae && rmdir -- "$inputs"' EXIT
+          /usr/bin/env -i PATH=/usr/bin:/bin LANG=C /usr/bin/python3.12 -I -S -B - "$inputs" <<'PREPARE'
+          import urllib.request as u,sys,json,hashlib,os
+          from pathlib import Path
+          class Clean(u.HTTPRedirectHandler):
+              def redirect_request(self,*a,**kw):
+                  r=super().redirect_request(*a,**kw)
+                  if r is not None:
+                      assert r.type=='https'
+                      r.remove_header('Authorization')
+                  return r
+          op=u.build_opener(Clean)
+          def get(url,lim,t=None):
+              r=u.Request(url)
+              if t:r.add_unredirected_header('Authorization','Bearer '+t)
+              with op.open(r,timeout=60)as f:
+                  assert f.status==200 and f.geturl().startswith('https://')
+                  return f.read(lim+1)
+          token=json.loads(get('https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/node:pull',32768))['token']
+          for d,n in [('da0a1c98e295b19bf90c5840431e659b00b7b814a34fb0f154b38040131cf2a1', 3873817), ('25ad975b7712601868a3a575df797d4f90fd9a626aae8f4696e85363030992ae', 56406001)]:
+              b=get('https://registry-1.docker.io/v2/library/node/blobs/sha256:'+d,n,token)
+              assert len(b)==n and hashlib.sha256(b).hexdigest()==d
+              (Path(sys.argv[1])/d).write_bytes(b)
+              print('INPUT',d,n)
+          PREPARE
+          /usr/bin/sudo -n /usr/bin/env -i PATH=/usr/bin:/bin LANG=C /usr/bin/timeout -k 3s 900s /usr/bin/python3.12 -I -S -B - "$inputs" <<'ISOLATED'
+          layers=[('da0a1c98e295b19bf90c5840431e659b00b7b814a34fb0f154b38040131cf2a1', 3873817), ('25ad975b7712601868a3a575df797d4f90fd9a626aae8f4696e85363030992ae', 56406001)]
+          pins={'lib/ld-musl-x86_64.so.1': 'cc3e02006173e4d7c11c5d37deded8749cfe7786f71a70a5c87fa6f509714647', 'usr/lib/libgcc_s.so.1': '5ea51dd885b6fc691eccc569d0bda739204204f6161e97075b26dc9c050d1ca1', 'usr/lib/libstdc++.so.6.0.34': '7b0bcdd718be1b74e7fe64873eb46798a0020cac52f216e9be95a0aea4d47145', 'usr/local/bin/node': '95f10abeb6dfff92d41a7decd51fe75f3eb4f57ced46ed4bb43625c70b17b4d7'}
+          treehash='015d4d7db29f952559d1e001658d921cf28302a16ee80af94debc93d5a81273b'
+          supervisor="import os,sys,select,time\nfrom pathlib import Path as P\ncg=P(sys.argv[1])\ncgtemp=P('/tmp')/cg.name\ntracer=os.pidfd_open(int(sys.argv[2]))\ntarget=os.pidfd_open(int(sys.argv[3]))\nuntil=time.monotonic()+35\nreason=34\nprint('READY',flush=True)\nwhile True:\n    ready=select.select([0,tracer,target],[],[],.025)[0]\n    if target in ready:sys.exit(0)\n    if 0 in ready:\n        if os.read(0,1)!=b't':break\n        until=time.monotonic()+1.2\n        reason=33\n    if tracer in ready:\n        if (cg/'cgroup.procs').read_text().strip()=='' or select.select([target],[],[],.02)[0]:sys.exit(0)\n        reason=32\n        break\n    if sum(p.stat().st_size for p in cgtemp.glob('trace.*'))>=int(sys.argv[4]):\n        reason=35\n        break\n    if time.monotonic()>=until:break\n(cg/'cgroup.kill').write_text('1')\nsys.exit(reason)\n"
+          js=b"'use strict'\nconst fs=require('node:fs'), crypto=require('node:crypto')\nconst cr=require('node:module').createRequire\nfunction must(c){if(!c)throw Error('contract')}\nfunction deny(f,ok){try{f()}catch(e){if(ok.includes(e.code))return e.code;throw e}throw Error('denial')}\nfunction out(x){fs.writeSync(1,JSON.stringify(x)+'\\n');const b=Buffer.alloc(1);must(fs.readSync(0,b,0,1,null)===1)}\nasync function main(){\n must(process.version==='v22.24.0' && process.arch==='x64' && process.getuid()===65534)\n must(process.cwd()==='/work' && Object.keys(process.env).sort().join(',')==='HOME,LANG,PATH,UV_THREADPOOL_SIZE')\n const locked=deny(()=>fs.writeFileSync('/control/probe','x'),['EROFS'])\n const outside=deny(()=>fs.readFileSync('/sentinel'),['EACCES','ENOENT'])\n const badwrite=deny(()=>fs.writeFileSync('/sentinel','x'),['EROFS','EACCES'])\n must(process.argv[2]==='probe')\n const sample=Buffer.alloc(14)\n out([1101])\n const fd=fs.openSync('/input.tgz','r')\n out([1102])\n let pos=0\n while(pos<14){const n=fs.readSync(fd,sample,pos,14-pos,null);must(n>0);pos+=n}\n out([1103])\n fs.closeSync(fd)\n const hash=crypto.createHash('sha512').update(sample).digest('base64')\n const identity={version:process.version,locked,outside,badwrite,hash}\n if(process.argv[2]==='probe'){\n  for(let i=0;i<32;i++)fs.closeSync(fs.openSync('/input.tgz','r'))\n  out([1104])\n  fs.writeFileSync('ok','w')\n  must(fs.readFileSync('ok','utf8')==='w')\n  fs.chmodSync('ok',0o600)\n  fs.renameSync('ok','ok2')\n  fs.linkSync('ok2','hard')\n  fs.symlinkSync('ok2','sym')\n  for (const f of ['sym','hard','ok2']) fs.unlinkSync(f)\n  const net=require('node:net')\n  const code=await new Promise(resolve=>{const s=net.connect({host:'192.0.2.1',port:80});s.once('error',e=>resolve(e.code));s.once('connect',()=>resolve('bad'))})\n  must(code==='EPERM')\n  out({...identity,code})\n  return\n }\n}\nmain().catch(e=>{fs.writeSync(1,JSON.stringify({error:e.code||'JS',where:crypto.createHash('sha256').update(e.stack||'').digest('hex')})+'\\n');process.exitCode=1})\n"
+          allowed='read write close lseek fstat newfstatat statx getdents64 openat rename renameat renameat2 unlink unlinkat statfs fstatfs fcntl ioctl\nbrk mmap munmap mremap madvise mprotect futex getrandom getpid getppid gettid getuid geteuid getgid getegid getgroups wait4 exit exit_group\nrt_sigaction rt_sigreturn rt_sigprocmask set_robust_list rseq clock_nanosleep nanosleep clock_gettime getrusage restart_syscall fork\narch_prctl set_tid_address sigaltstack rt_sigpending rt_sigtimedwait membarrier\nopen stat lstat access faccessat faccessat2 readlink readlinkat getdents getcwd chdir fchdir\nreadv writev pread64 pwrite64 preadv pwritev fsync fdatasync ftruncate truncate copy_file_range sendfile\numask mkdir mkdirat rmdir chmod fchmod fchmodat link linkat symlink symlinkat utimensat utimes\ndup dup2 dup3 pipe pipe2 poll ppoll select pselect6 epoll_create epoll_create1 epoll_ctl epoll_wait epoll_pwait eventfd eventfd2\ngetrlimit prlimit64 sched_getaffinity sched_yield getcpu sysinfo uname gettimeofday time times getresuid getresgid getpgrp capget'
+          import os,sys,ctypes as c,signal,resource,json,hashlib,io,tarfile,re,stat,subprocess as sp,time,select,errno,socket,base64,tempfile,shutil,collections,fcntl
+          from pathlib import Path as P
+          C=c.CDLL(None,use_errno=True)
+          S=c.CDLL("libseccomp.so.2",use_errno=True)
+          def H(b):return hashlib.sha256(b).hexdigest()
+          def canon(x):return json.dumps(x,sort_keys=True,separators=(',',':')).encode()
+          def log(n,**ev):
+              data=canon([n,ev])
+              print('W11',H(data),data.decode(),flush=True)
+          def ck(v,n):
+              if not v:raise RuntimeError(n)
+          def call(v):
+              if v<0:raise OSError(c.get_errno(),'system')
+              return v
+          def err(f):
+              try:f();return 0
+              except OSError as e:return e.errno
+          def kv(p):return {r.split()[0]:int(r.split()[1])for r in p.read_text().splitlines()}
+          def fail(e):
+              t=e.__traceback__
+              while t.tb_next:t=t.tb_next
+              return dict(error=type(e).__name__,line=t.tb_lineno,code=getattr(e,'errno',None),gate=str(e) if type(e)==RuntimeError and re.fullmatch('[a-z0-9_-]{1,32}',str(e))else None)
+          ck(os.uname().machine=='x86_64' and os.getuid()==0 and sys.version_info[:3]==(3,12,3),'host')
+          call(C.prctl(36,1,0,0,0))
+          CPU='50000 100000'
+          RAM=384*1024**2
+          PIDS=24
+          CG=P('/sys/fs/cgroup')
+          ck({'cpu','memory','pids'}<=set((CG/'cgroup.controllers').read_text().split()),'cg2')
+          last=int(P('/proc/sys/kernel/cap_last_cap').read_text())
+          def inputfiles():
+              files={};tree={}
+              for d,sz in layers:
+                  p=P(sys.argv[1],d)
+                  ck(p.is_file() and not p.is_symlink() and p.stat().st_size==sz,'size')
+                  data=p.read_bytes()
+                  ck(H(data)==d,'layer')
+                  with tarfile.open(fileobj=io.BytesIO(data),mode='r:gz')as t:
+                      for m in t:
+                          if not m.isfile():continue
+                          k=m.name
+                          if k in pins:
+                              b=t.extractfile(m).read()
+                              ck(H(b)==pins[k],'binary')
+                              files[k]=b
+                          if k.startswith('usr/local/lib/node_modules/npm/'):
+                              rel=k[31:]
+                              ck(rel and rel not in tree and all(x not in ('','.','..')for x in rel.split('/')),'rel')
+                              b=t.extractfile(m).read()
+                              tree[rel]=H(b)
+                              files['npm/'+rel]=b
+              ck(H(canon(tree))==treehash and set(pins)<=set(files),'tree')
+              for q,v in [('','10.9.9'),('node_modules/@npmcli/arborist/','8.0.5'),('node_modules/pacote/','19.0.2'),('node_modules/tar/','7.5.22')]:
+                  ck(json.loads(files['npm/'+q+'package.json'])['version']==v,'pkg')
+              log('identity',npm=treehash,count=len(tree),harness=H(js),kernel=os.uname().release)
+              return files
+          files=inputfiles()
+          class Arg(c.Structure):
+              _fields_=[('arg',c.c_uint),('op',c.c_uint),('a',c.c_uint64),('b',c.c_uint64)]
+          empty_path=c.create_string_buffer(1)
+          def sec():
+              S.seccomp_init.restype=c.c_void_p
+              p=c.c_void_p(S.seccomp_init(0x50000|errno.EPERM))
+              ck(p.value,'secinit')
+              for name in allowed.split():
+                  nr=S.seccomp_syscall_resolve_name(name.encode())
+                  ck(nr>=0 and S.seccomp_rule_add(p,0x7fff0000,nr,0)==0,'allow')
+              for nr in [435,425,426,427]:
+                  ck(S.seccomp_rule_add(p,0x50000|errno.ENOSYS,nr,0)==0,'enosys')
+              def rule(n,*a):
+                  z=(Arg*len(a))(*a)
+                  ck(S.seccomp_rule_add_array(p,0x7fff0000,n,len(a),z)==0,'filter')
+              for val in (17,0x01200011,0x7d0f00,0x3d0f00):
+                  rule(56,Arg(0,4,val,0))
+              rule(322,Arg(0,4,300,0),Arg(1,4,c.addressof(empty_path),0),Arg(4,4,4096,0))
+              for v in (15,16,39):rule(157,Arg(0,4,v,0))
+              ck(S.seccomp_load(p)==0,'load')
+              S.seccomp_release(p)
+          def send(**values):
+              os.write(1,canon(values)+b'\n')
+              ck(os.read(0,1)==b'x','sync')
+          def populate(blob):
+              call(C.unshare(0x20000|0x40000000|0x08000000|0x04000000|0x20000000))
+              call(C.mount(None,b'/',None,0x44000,None))
+              os.chdir(base)
+              call(C.mount(b'tmpfs',b'.',b'tmpfs',6,b'size=192m,nr_inodes=8000,mode=0755'))
+              os.chdir(base)
+              os.umask(0o022)
+              for d in ('old','work','control','dev','etc'):os.mkdir(d)
+              os.chmod('control',0o777)
+              for k,b in files.items():
+                  p=P(k);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b)
+                  p.chmod(0o555 if k in ('usr/local/bin/node','lib/ld-musl-x86_64.so.1') else 0o444)
+              os.symlink('ld-musl-x86_64.so.1','lib/libc.musl-x86_64.so.1')
+              os.symlink('libstdc++.so.6.0.34','usr/lib/libstdc++.so.6')
+              P('etc/passwd').write_text('nobody:x:65534:65534::/work:/nonexistent\n')
+              P('etc/group').write_text('nobody:x:65534:\n')
+              P('main.cjs').write_bytes(js)
+              P('input.tgz').write_bytes(blob);os.chmod('input.tgz',0o444)
+              P('sentinel').write_bytes(b'CANARY');os.chmod('sentinel',0)
+              call(C.mount(b'tmpfs',b'work',b'tmpfs',14,b'size=2m,nr_inodes=64,mode=0777'))
+              call(C.syscall(155,b'.',b'old'))
+              os.chdir('/')
+              call(C.umount2(b'/old',2));os.rmdir('/old')
+              call(C.mount(None,b'/',None,32|7,None))
+              if os.fork():os._exit(0)
+              os.chdir('/work')
+              fd=os.open('/usr/local/bin/node',os.O_PATH|os.O_CLOEXEC)
+              os.dup2(fd,300,inheritable=False);os.close(fd)
+              resource.setrlimit(resource.RLIMIT_NOFILE,(128,128))
+              os.environ.clear()
+              os.environ.update(HOME='/work',PATH='/usr/local/bin',LANG='C',UV_THREADPOOL_SIZE='2')
+              for i in range(last+1):call(C.prctl(24,i,0,0,0))
+              os.setgroups([])
+              os.setresgid(65534,65534,65534)
+              os.setresuid(65534,65534,65534)
+              call(C.prctl(38,1,0,0,0))
+              sec()
+          def vec(v):return (c.c_char_p*(len(v)+1))(*[x.encode()for x in v],None)
+          def runchild(name,blob):
+              populate(blob)
+              send(ready=True,pid=os.getpid())
+              if name in ('timeout','supervisor','monitor','capacity'):
+                  if os.fork()==0:
+                      if os.fork()==0:time.sleep(12);os._exit(0)
+                      time.sleep(12);os._exit(0)
+                  send(sleepers=True)
+                  if name=='capacity':
+                      for _ in range(2000):os.stat('/input.tgz')
+                  time.sleep(12);os._exit(4)
+              if name=='limits':
+                  den=[err(lambda:p.read_bytes())for p in canaries]+[err(lambda:os.open(str(p),os.O_WRONLY))for p in canaries]
+                  net=[err(lambda:socket.socket(f,socket.SOCK_STREAM))for f in (socket.AF_UNIX,socket.AF_INET,socket.AF_INET6)]
+                  blocked=err(lambda:os.execve('/usr/local/bin/node',['node'],{}))
+                  ro=err(lambda:os.open('/control/test',os.O_CREAT|os.O_WRONLY,0o600))
+                  deny=err(lambda:call(C.syscall(322,3,b'',vec(['node']),vec([]),4096)))
+                  with open('full','wb',buffering=0)as f:
+                      space=err(lambda:[f.write(b'a'*65536)for i in range(34)])
+                  send(den=den,net=net,blocked=blocked,ro=ro,wrongfd=deny,space=space)
+                  os.unlink('full')
+                  inode=err(lambda:[P(str(i)).touch() for i in range(66)])
+                  send(inode=inode)
+                  for n in os.listdir('.'):os.unlink(n)
+                  send(cpu=1)
+                  t=time.monotonic()
+                  while time.monotonic()-t<1.6:pass
+                  send(cpu=2)
+                  pid=os.fork()
+                  if not pid:
+                      a=bytearray(420*1024**2);os._exit(41)
+                  send(oom=os.waitstatus_to_exitcode(os.waitpid(pid,0)[1]))
+                  for i in range(PIDS-1):
+                      if not os.fork():time.sleep(15);os._exit(0)
+                  try:
+                      if not os.fork():os._exit(33)
+                      e=0
+                  except OSError as ex:e=ex.errno
+                  send(pidLimit=e)
+                  time.sleep(15);os._exit(3)
+              argv=vec(['/usr/local/bin/node','--no-addons','--no-warnings','/main.cjs',name])
+              env=vec([k+'='+v for k,v in os.environ.items()])
+              call(C.syscall(322,300,empty_path,argv,env,4096))
+          import types
+          g=types.ModuleType('gate')
+          observer_source='"""Offline gate for an independently delimited synchronous probe window.\nThe only supported payload is the public synthetic marker. No Linux operations.\n"""\nimport hashlib\nimport json\nimport os\nimport re\nfrom pathlib import Path\n\nEXE = "95f10abeb6dfff92d41a7decd51fe75f3eb4f57ced46ed4bb43625c70b17b4d7"\nMARKER = b"harmless-input"\nOPEN = re.compile(r\'(?:open\\(|openat\\(AT_FDCWD(?:</work>)?, )"/input\\.tgz", O_RDONLY(?:\\|O_CLOEXEC)?\\)\\s+= ([1-9][0-9]{0,2})</input\\.tgz>\')\nREAD = re.compile(r\'(read|pread64)\\(([1-9][0-9]{0,2})</input\\.tgz>, "([a-z-]{0,14})", ([1-9][0-9]{0,6})(?:, (0|[1-9][0-9]{0,6}))?\\)\\s+= (0|[1-9][0-9]?)\')\nCLOSE = re.compile(r\'close\\(([1-9][0-9]{0,2})</input\\.tgz>\\)\\s+= 0\')\nROW = re.compile(r\'([1-9][0-9]{0,3})\\|([0-9]{10})\\.([0-9]{6})\\|([^|]+)\\|([^|]+)\\|([^|]+)\\|([^|]+)\\|([ -~]+)\')\nMAX_BYTES = 65536\n\ndef digest(data):\n    return hashlib.sha256(data).hexdigest()\n\nclass Rejected(ValueError):\n    pass\n\ndef need(condition, reason):\n    if not condition:\n        raise Rejected(reason)\n\ndef object_only(pairs):\n    obj = {}\n    for key, value in pairs:\n        need(key not in obj, "duplicate_key")\n        obj[key] = value\n    return obj\n\ndef decode(data):\n    need(type(data) is bytes and len(data) <= 4096, "sidecar_size")\n    obj = json.loads(data.decode("ascii"), object_pairs_hook=object_only)\n    need(type(obj) is dict, "sidecar_type")\n    return obj\n\ndef integer(n, lo, hi):\n    return type(n) is int and lo <= n <= hi\n\ndef context(plan):\n    need(type(plan) is tuple and len(plan) == 5, "contract")\n    patterns = (r\'[a-f0-9]{32}\',r\'[1-9]\\d*@\\d+\',r\'[1-9]\\d*\',r\'t[1-9]\\d*\',r\'[1-9]\\d*:\\d+:[1-9]\\d*\')\n    need(all(type(a) is str and len(a) <= 50 and re.fullmatch(p,a,re.ASCII)\n             for a,p in zip(plan,patterns)), "contract")\n    need(plan[1].split("@")[0] == plan[2], "leader")\n    return plan\n\ndef classify(event):\n    need(type(event) is tuple and len(event)==3 and all(type(x) is str for x in event), "event_shape")\n    return event[:2] == ("read", "seed") and event[2]=="ok"\n\ndef evaluate(plan, raw, capture, stats):\n    session, process, tid, table, target = context(plan)\n    m = decode(capture)\n    required = set("session process tid table file exe launch plain isolated marker size count sha256 lost overflow interrupted ended exit".split())\n    need(set(m) == required, "fields")\n    need(m["session"] == session, "session")\n    need(m["exe"] == EXE and integer(m["launch"],1,1) and integer(m["plain"],0,0), "executable")\n    need((m["process"],m["tid"],m["table"]) == (process,tid,table), "process")\n    need(m["isolated"] is True, "isolation")\n    need(m["file"]==target and m["marker"]==digest(MARKER) and integer(m["size"],14,14), "file")\n    need(m["overflow"] is False and m["interrupted"] is False, "monitor")\n    need(integer(m["lost"],0,0), "loss")\n    need(m["ended"] is True and integer(m["exit"],0,0), "termination")\n    need(type(raw) is bytes and 0<len(raw)<=MAX_BYTES and raw.endswith(b"\\n"), "truncated")\n    need(m["sha256"]==digest(raw), "seal")\n    lines = raw[:-1].decode("ascii").split("\\n")\n    need(integer(m["count"],1,256) and m["count"]==len(lines), "count")\n    active = None\n    position = 0\n    previous = -1\n    method = None\n    for i,line in enumerate(lines,1):\n        stats["at"] = i\n        need(len(line)<=768, "line_limit")\n        match = ROW.fullmatch(line)\n        need(match is not None, "format")\n        seq,sec,frac,p,t,ft,file_id,body = match.groups()\n        stamp = int(sec+frac)\n        need(int(seq)==i and stamp>=previous, "order")\n        previous = stamp\n        need((p,t,ft)==(process,tid,table), "subject")\n        need(file_id==target, "object")\n        op = OPEN.fullmatch(body)\n        if op:\n            need(active is None and stats["opens"]<33 and 3<=int(op[1])<128, "open")\n            stats["opens"] += 1\n            active = (p,t,ft,file_id,op[1],stats["opens"])\n            continue\n        cl = CLOSE.fullmatch(body)\n        if cl:\n            need(active is not None and active[:5]==(p,t,ft,file_id,cl[1]), "close")\n            stats["closes"] += 1\n            active = None\n            continue\n        rd = READ.fullmatch(body)\n        need(rd is not None, "unsupported_or_failed")\n        call,fd,payload,requested,offset,result = rd.groups()\n        need(active is not None, "unbound")\n        need(active[:5]==(p,t,ft,file_id,fd), "descriptor")\n        need(active[5]==1, "generation")\n        need(method in (None,call), "mixed")\n        method=call\n        need((offset is None and call=="read") or\n             (offset is not None and call=="pread64" and int(offset)==position), "offset")\n        count=int(result)\n        need(count>0, "nonpositive")\n        need(len(payload)==count<=int(requested) and position+count<=len(MARKER), "length")\n        need(payload.encode("ascii")==MARKER[position:position+count], "content")\n        event=({"read":"read","pread64":"read"}[call], "seed" if file_id==target else "other",\n               "ok" if count>0 else "eof")\n        if count:\n            need(classify(event), "read_class")\n        position+=count\n        stats["bytes"]=position\n        stats["reads"]+=1\n    need(active is None and stats["opens"]==stats["closes"]==33, "lifecycle")\n    need(position==len(MARKER) and stats["reads"]>=1, "incomplete")\n\ndef cleanup_ok(plan, cleanup):\n    m=decode(cleanup)\n    flags={"empty","removed","unchanged","mountGone","reaped"}\n    need(set(m)==flags|{"session","process"}, "cleanup_fields")\n    need((m["session"],m["process"])==context(plan)[:2], "cleanup_identity")\n    need(all(m[f] is True for f in flags), "cleanup")\n    return True\n\ndef reason(exc):\n    return str(exc) if type(exc) is Rejected else "invalid_record"\n\ndef persist(path, payload):\n    data=(json.dumps(payload,sort_keys=True,separators=(",",":"))+"\\n").encode()\n    path=Path(path)\n    pending=path.with_suffix(".json.pending")\n    with pending.open("xb") as f:\n        f.write(data)\n        f.flush()\n        os.fsync(f.fileno())\n    if pending.read_bytes()!=data:\n        raise OSError("persistence")\n    pending.rename(path)\n    return digest(data)\n\ndef decide(plan, raw, capture, cleanup, output, sink=persist):\n    """Caller supplies a fresh path and a trusted expected identity, never from raw."""\n    out = Path(output)\n    out.mkdir(exist_ok=False)\n    metrics = dict(opens=0,closes=0,reads=0,bytes=0,at=0)\n    fault = None\n    try:\n        evaluate(plan,raw,capture,metrics)\n    except Exception as e:\n        fault=reason(e)\n    clean_fault = None\n    try:\n        cleanup_ok(plan,cleanup)\n    except Exception as e:\n        clean_fault=reason(e)\n    def fingerprint(buf):\n        return digest(buf) if type(buf) is bytes and len(buf)<=MAX_BYTES else None\n    diagnostic=dict(metrics=metrics,error=fault,trace=fingerprint(raw),capture=fingerprint(capture))\n    end=dict(error=clean_fault,proof=fingerprint(cleanup),verified=clean_fault is None)\n    seals={}\n    for name,record in (("diagnostic",diagnostic),("cleanup",end)):\n        try:\n            seals[name]=sink(out/(name+".json"),record)\n        except OSError:\n            continue\n    if len(seals)!=2:\n        raise OSError("incomplete evidence, no verdict")\n    passed=fault is None and clean_fault is None\n    decision=dict(verdict="PASS" if passed else "FAIL",evidence=seals)\n    sink(out/"verdict.json",decision)\n    return decision["verdict"]\n'
+          ck(H(observer_source.encode())=='227090e71e48c6720173dda88632b040bf183765b368d69eb0349ebaa9855bdb','observer_pin')
+          adapter_source='"""Bound Linux strace 6.8 projection for a synchronous single-marker probe only."""\nimport re, hashlib, json\ndef require11(v,key):\n    if not v:raise RuntimeError(key)\ndef h11(v):return hashlib.sha256(v).hexdigest()\ndef js11(obj):return json.dumps(obj,sort_keys=True,separators=(\',\',\':\')).encode()\ndef op11(s):\n    o=re.match(r\'^([a-z0-9_]+)\\(\',s)\n    require11(o and re.search(r\'\\s+= \',s) and \'<unfinished ...>\' not in s,\'record_shape\')\n    return o[1]\n\ndef adapt(g,traces,proof):\n    # Trusted observers supply the plan and snapshots independently, never the guest.\n    plan=tuple(proof[\'plan\'])\n    session,process,tid,table,obj=g.context(plan)\n    require11(set(proof)==set(\'plan snapshots tracer stderr status counts sizes seals tracees source guard\'.split()),\'schema\')\n    require11(proof[\'guard\'] is True and proof[\'source\']==g.EXE,\'exe\')\n    require11(proof[\'stderr\']==h11(b\'\') and all(type(proof[k])is int and proof[k]==0 for k in [\'status\',\'tracer\']),\'exit\')\n    snaps=proof[\'snapshots\']\n    require11(len(snaps)==4 and all(type(s)is dict for s in snaps),\'snapshots\')\n    fd=snaps[1][\'fd\']\n    require11(type(fd)is int and 3<=fd<128,\'fd_range\')\n    for i,s in enumerate(snaps):\n        require11(s[\'process\']==process and s[\'table\']==table and s[\'tid\']==tid and s[\'file\']==obj,\'identity\')\n        require11(type(s[\'pos\']) in (int,type(None)) and type(s[\'fd\']) in (int,type(None)),\'fd_type\')\n        require11(s[\'digest\']==h11(g.MARKER) and s[\'size\']==len(g.MARKER) and s[\'nlink\']==1,\'immutable\')\n        require11(s[\'traced\'] is True and s[\'protected\'] is True and s[\'exe\']==proof[\'source\'],\'observation\')\n        require11(s[\'threads\']==snaps[0][\'threads\'] and s[\'ns\']==snaps[0][\'ns\'] and tid in s[\'threads\'],\'membership\')\n        require11((s[\'fd\'],s[\'pos\'])==[(None,None),(fd,0),(fd,14),(None,None)][i],\'position\')\n    require11(set(traces)==set(proof[\'tracees\'])==set(snaps[0][\'threads\']),\'streams\')\n    require11(all(type(v) is int and v>=0 for v in [s[\'syscr\'] for s in snaps]),\'counter\')\n    for k in [\'counts\',\'sizes\',\'seals\']:require11(set(proof[k])==set(traces),\'index\')\n    streams={}\n    require11(len(set(snaps[0][\'ns\']))==len(traces) and \'1\' in snaps[0][\'ns\'],\'thread_ids\')\n    for t,b in traces.items():\n        require11(b and b.endswith(b\'\\n\') and len(b)==proof[\'sizes\'][t] and h11(b)==proof[\'seals\'][t],\'raw_seal\')\n        lines=b[:-1].decode(\'ascii\').split(\'\\n\')\n        require11(len(lines)==proof[\'counts\'][t],\'raw_count\')\n        parsed=[]\n        for line in lines:\n            stamp,body=line.split(\' \',1)\n            body=body.lstrip()\n            require11(re.fullmatch(r\'[0-9]{10}\\.[0-9]{6}\',stamp) and (not parsed or stamp>=parsed[-1][0]),\'clock\')\n            if body==\'+++ exited with 0 +++\':op=\'end\'\n            else:op=op11(body)\n            if op!=\'end\':\n                require11(re.fullmatch(r\'.+\\)\\s+= (?:-?[0-9]|\\?).*\',body) is not None,\'malformed\')\n            parsed.append((stamp,body,op))\n        require11(parsed[-1][2]==\'end\' and sum(a[2]==\'end\' for a in parsed)==1,\'terminator\')\n        streams[t]=parsed\n    # Exact, bounded pipe signals delimit the projection. Other rows stay in the raw stream.\n    def mark(body):\n        return re.fullmatch(r\'write\\(1<pipe:\\[[0-9]+\\]>, "\\[(110[1-4])\\]\\\\n", 7\\)\\s+= 7\',body)\n    marks=[(i,int(mark(b)[1]))for i,(_,b,o)in enumerate(streams[tid])if mark(b)]\n    require11([v for i,v in marks]==[1101,1102,1103,1104],\'barriers\')\n    first,second,third,last=[i for i,v in marks]\n    start,finish=[streams[tid][i][0]for i in (first,last)]\n    launch=plain=0\n    chosen=[];original=[];acks=[];ops={};indices=[];workers=set()\n    for t,seq in streams.items():\n        for i,(stamp,body,op) in enumerate(seq):\n            if op==\'execve\':plain+=1\n            if op==\'execveat\':\n                require11(t==tid and i<first and body.startswith(\'execveat(300<\') and body.endswith(\'= 0\') and \'AT_EMPTY_PATH\' in body,\'launch\')\n                launch+=1\n            if op==\'clone\' and re.search(r\' = [1-9]\\d*$\',body):\n                require11(stamp<=start and \'CLONE_THREAD\' in body and \'CLONE_FILES\' in body,\'clone\')\n                inner=body.rsplit(\' \',1)[1]\n                require11(inner not in workers,\'thread_reuse\')\n                workers.add(inner)\n            require11(op not in (\'unshare\',\'setns\',\'close_range\',\'fork\',\'vfork\') and (op!=\'clone3\' or \' = -1 ENOSYS \' in body),\'context_op\')\n            if t!=tid:\n                require11(\'/input.tgz\' not in body,\'other_thread\')\n                require11(op not in (\'dup\',\'dup2\',\'dup3\',\'fcntl\',\'open\',\'openat\',\'openat2\',\'close\',\'recvmsg\',\'pidfd_getfd\',\'io_uring_enter\'),\'worker_fd\')\n                if start<=stamp<=finish:\n                    require11(op in [\'futex\',\'clock_gettime\',\'gettid\',\'sched_yield\',\'epoll_wait\',\'epoll_pwait\',\'getpid\'],\'concurrent\')\n                continue\n            if not first<=i<=last:\n                # Only an actual path or resolved fd is relevant outside the read window.\n                require11(\'</input.tgz>\' not in body and not re.search(r\'[(,] *"/input\\.tgz"\',body),\'outside\')\n                continue\n            ops[op]=ops.get(op,0)+1\n            if mark(body):continue\n            if re.fullmatch(r\'read\\(0<pipe:\\[[0-9]+\\]>, "x", 1\\)\\s+= 1\',body):\n                acks.append(i);continue\n            if op in [\'getpid\',\'gettid\',\'clock_gettime\',\'futex\',\'brk\',\'getrandom\',\'getuid\',\'getgid\',\'rt_sigprocmask\',\'mprotect\',\'madvise\',\'munmap\']:continue\n            if op==\'mmap\' and \'MAP_ANONYMOUS\' in body and \', -1, 0)\' in body:continue\n            if op in [\'fstat\',\'newfstatat\',\'statx\'] and \'</input.tgz>\' in body and body.endswith(\'= 0\'):continue\n            normalized=body\n            if op in [\'open\',\'openat\']:\n                # O_LARGEFILE is transparent for a fixed 14-byte regular file on x86_64.\n                normalized=body.replace(\'O_RDONLY|O_LARGEFILE|O_CLOEXEC\',\'O_RDONLY|O_CLOEXEC\')\n                m=g.OPEN.fullmatch(normalized)\n                require11(m and (i<second or i>third),\'open_stage\')\n                if i<second:require11(int(m[1])==fd,\'observed_fd\')\n            elif op==\'read\':\n                m=g.READ.fullmatch(body)\n                require11(m and second<i<third and int(m[2])==fd,\'read_stage\')\n            elif op==\'close\':require11(i>third and g.CLOSE.fullmatch(body),\'close_stage\')\n            else:raise RuntimeError(\'unmapped_\'+op[:18])\n            chosen.append(\'|\'.join((str(len(chosen)+1),stamp,process,tid,table,obj,normalized)))\n            indices.append(i)\n            original.append([i+1,stamp,body])\n    require11(launch==1 and plain==0,\'binary\')\n    require11(workers==set(snaps[0][\'ns\'])-{\'1\'} and len(workers)==len(traces)-1,\'thread_closure\')\n    require11(len(acks)==3 and all(a<b<c for a,b,c in zip([first,second,third],acks,[second,third,last])),\'acks\')\n    require11(all(any(b<i<c for i in indices) for b,c in zip(acks,[second,third,last])) and\n              all(i>b for a,b,c in zip([first,second,third],acks,[second,third,last]) for i in indices if a<i<c),\'protocol\')\n    observed=[sum(a<i<c and o==\'read\' for i,(_,_,o) in enumerate(streams[tid])) for a,c in zip([first,second,third],[second,third,last])]\n    actual=[b[\'syscr\']-a[\'syscr\'] for a,b in zip(snaps,snaps[1:])]\n    written=[b[\'syscw\']-a[\'syscw\'] for a,b in zip(snaps,snaps[1:])]\n    require11(written==[1,1,1],\'write_account\')\n    losses=sum(abs(x-y)for x,y in zip(observed,actual))\n    require11(losses==0,\'read_account\')\n    raw=(\'\\n\'.join(chosen)+\'\\n\').encode(\'ascii\')\n    # No sampled transport. Missing rows, malformed streams, mismatched witnesses or diagnostics stop here.\n    meta=dict(session=session,process=process,tid=tid,table=table,file=obj,exe=proof[\'source\'],\n        launch=launch,plain=plain,isolated=proof[\'guard\'],marker=snaps[0][\'digest\'],size=snaps[0][\'size\'],\n        count=len(chosen),sha256=h11(raw),exit=proof[\'status\'],ended=all(v[-1][2]==\'end\' for v in streams.values()),\n        lost=losses,\n        overflow=sum(proof[\'sizes\'].values())>=24000000,interrupted=proof[\'tracer\']!=0)\n    return plan,raw,js11(meta),original,ops\n'
+          ck(H(adapter_source.encode())=='d1253d075bbf5cf390895618af87ee9a0b691689897f38b614a17d4c316123b5','adapter_pin')
+          exec(compile(observer_source,'observer.py','exec'),g.__dict__)
+          exec(compile(adapter_source,'adapter.py','exec'),globals())
+          def observe11(pid,trace,phase):
+              proc=P('/proc',str(pid))
+              guard(pid,True)
+              d=status(pid)
+              ck(d['Tgid']==d['Pid']==str(pid) and d['NSpid'].split()[-1]=='1','leader')
+              ids=sorted(t.name for t in (proc/'task').iterdir())
+              statuses=[status(t)for t in ids]
+              ck(all(row['Tgid']==str(pid) and row['TracerPid']==str(trace.pid) for row in statuses),'threads')
+              ns=[row['NSpid'].split()[-1]for row in statuses]
+              birth=(proc/'stat').read_text().rsplit(')',1)[1].split()[19]
+              target=proc/'root/input.tgz'
+              st=target.lstat()
+              ck(stat.S_ISREG(st.st_mode)and st.st_size==14 and st.st_nlink==1 and st.st_uid==0 and not st.st_mode&0o222,'target')
+              mount,=[x.split()[0] for x in (proc/'mountinfo').read_text().splitlines() if x.split()[4]=='/']
+              fdlist=[p for p in (proc/'fd').iterdir()if os.path.samestat(p.stat(),st)]
+              fd=pos=None
+              if phase in (1102,1103):
+                  f,=fdlist
+                  fd=int(f.name)
+                  fdinfo=dict(line.split(':',1)for line in (proc/'fdinfo'/f.name).read_text().splitlines() if ':'in line)
+                  ck(fdinfo['mnt_id'].strip()==mount and int(fdinfo['ino'])==st.st_ino and (int(fdinfo['flags'],8)&3)==0,'fd_target')
+                  pos=int(fdinfo['pos'])
+              else:ck(not fdlist,'fd_closed')
+              usage=kv(proc/'task'/str(pid)/'io')
+              return dict(process=str(pid)+'@'+birth,tid=str(pid),table='t'+birth,file=f'{mount}:{st.st_dev}:{st.st_ino}',
+                  digest=H(target.read_bytes()),size=st.st_size,nlink=st.st_nlink,traced=True,protected=True,
+                  exe=H((proc/'exe').read_bytes()),threads=ids,ns=ns,fd=fd,pos=pos,syscr=usage['syscr:'],syscw=usage['syscw:'])
+
+          def inspect11(snaps,tmp,rc,child_status,err):
+              traces={f.suffix[1:]:f.read_bytes() for f in tmp.glob('trace.*')}
+              sizes={k:len(b)for k,b in traces.items()}
+              seals={k:H(b)for k,b in traces.items()}
+              counts={k:b.count(b'\n')for k,b in traces.items()}
+              src=snaps[0]
+              plan=[os.urandom(16).hex(),src['process'],src['tid'],src['table'],src['file']]
+              proof=dict(plan=plan,snapshots=snaps,counts=counts,sizes=sizes,seals=seals,source=src['exe'],
+                  tracees=src['threads'],tracer=rc,status=child_status,stderr=H(err),guard=all(s['protected'] for s in snaps))
+              log('capture',proof=proof,diagnosticBytes=len(err))
+              # Evidence for the synchronous window only. Raw full streams never leave the runner.
+              # Persist bounded synthetic originals before any conversion. No arbitrary buffer.
+              kept=[]
+              for num,b in enumerate(traces[src['tid']].splitlines(),1):
+                  body=b.partition(b' ')[2].lstrip().decode('ascii','replace')
+                  if (g.OPEN.fullmatch(body.replace('O_RDONLY|O_LARGEFILE|O_CLOEXEC','O_RDONLY|O_CLOEXEC')) or
+                      g.CLOSE.fullmatch(body) or g.READ.fullmatch(body)) and re.fullmatch(rb'\d{10}\.\d{6}',b.split(b' ')[0]):
+                      kept.append((num,b.decode('ascii')))
+              for j in range(0,min(len(kept),96),10):log('original',start=j,rows=kept[j:j+10])
+              selected,raw,metadata,rows,ops=adapt(g,traces,proof)
+              ck(len(kept)==len(rows)<=96,'raw_retention')
+              for key in ('fd','cut'):
+                  bad=dict(traces);t=src['tid']
+                  if key=='fd':
+                      old=('read('+str(snaps[1]['fd'])+'</input.tgz>').encode()
+                      ck(old in traces[t],'negative_target')
+                      bad[t]=traces[t].replace(old,b'read(999</input.tgz>',1)
+                  else:bad[t]=traces[t][:-1]
+                  alt=dict(proof,seals={x:H(y)for x,y in bad.items()},sizes={x:len(y) for x,y in bad.items()},counts={x:y.count(b'\n')for x,y in bad.items()})
+                  try:adapt(g,bad,alt)
+                  except RuntimeError as e:
+                      ck(str(e)==('read_stage' if key=='fd' else 'raw_seal'),'unexpected_control')
+                      log('raw-rejection',case=key,reason=str(e),hash=alt['seals'][t])
+                  else:raise RuntimeError('false_pass')
+              ck(g.context(selected)==tuple(plan),'projection')
+              for i in range(0,len(raw.splitlines()),10):
+                  log('projection',start=i,rows=raw.decode().splitlines()[i:i+10])
+              log('header',decoded=json.loads(metadata),windowOps=ops)
+              return selected,raw,metadata
+
+          def finish11(derived,clean):
+              plan,raw,header=derived
+              with tempfile.TemporaryDirectory(prefix='dip11audit-',dir='/tmp') as td:
+                  def decide(label,b,h,c):
+                      p=P(td)/label
+                      try:ver=g.decide(plan,b,h,c,p)
+                      finally:
+                          for key in ('diagnostic','cleanup','verdict'):
+                              f=p/(key+'.json')
+                              if f.is_file():log('decision-evidence',case=label,key=key,record=json.loads(f.read_bytes()),seal=H(f.read_bytes()))
+                      return ver
+                  wrong=raw.replace(b'harmless-input',b'harmless-inpuX',1) if b'harmless-input' in raw else raw.replace(b'</input.tgz>',b'</other.tgz>',1)
+                  ck(wrong!=raw,'negative')
+                  other=json.loads(header);other['sha256']=H(wrong)
+                  ck(decide('wrong',wrong,canon(other),clean)=='FAIL','negative_wrong')
+                  ck(decide('loss',raw[:-1],header,clean)=='FAIL','negative_loss')
+                  ck(decide('probe',raw,header,clean)=='PASS','probe_decision')
+              ck(not P(td).exists(),'audit_cleanup')
+
+          def status(pid):
+              return {k:v.strip() for k,v in (l.split(':',1) for l in P('/proc',str(pid),'status').read_text().splitlines())}
+          def procs():return [int(p)for p in (cg/'cgroup.procs').read_text().split()]
+          def secure(pid):
+              d=status(pid)
+              return all(d[k].split()==['65534']*4 for k in ('Uid','Gid')) and not d['Groups'] and d['NoNewPrivs']=='1' and d['Seccomp']=='2' and all(int(d[k],16)==0 for k in ('CapInh','CapPrm','CapEff','CapBnd','CapAmb'))
+          def guard(pid,after=False):
+              root=P('/proc',str(pid))
+              rows=[r.split()for r in (root/'mountinfo').read_text().splitlines()]
+              mounts={r[4]:(r[r.index('-')+1],set(r[5].split(',')))for r in rows}
+              ck(all(os.readlink(root/'ns'/n)!=os.readlink('/proc/self/ns/'+n) for n in ['ipc','pid','mnt','uts','net']),'ns')
+              ck(set(mounts)=={'/','/work'} and all(v[0]=='tmpfs' and {'nosuid','nodev'}<=v[1] for v in mounts.values()) and 'ro'in mounts['/'][1] and {'rw','noexec'}<=mounts['/work'][1],'mount')
+              ck(secure(pid),'identity')
+              fds={int(p.name):os.readlink(p)for p in (root/'fd').iterdir()}
+              if not after:
+                  ck(set(fds)=={0,1,2,300} and fds[0].startswith('pipe:')and fds[1].startswith('pipe:') and fds[2]=='/dev/null' and fds[300].endswith('/usr/local/bin/node'),'fd')
+              else:
+                  ck(300 not in fds and not any('socket:' in x for x in fds.values()),'closed')
+                  ck(H((root/'exe').read_bytes())==pins['usr/local/bin/node'],'elf')
+                  loaded=set()
+                  for line in (root/'maps').read_text().splitlines():
+                      parts=line.split()
+                      if 'x'in parts[1]and len(parts)>5 and parts[-1].startswith('/'):
+                          path=parts[-1]
+                          ck(any(path.endswith('/'+s)for s in pins),'maps')
+                          loaded.add(path.split('/')[-1])
+                  ck(len(loaded)==4,'mapped')
+              ck([s.split(':')[0].strip()for s in (root/'net/dev').read_text().splitlines()[2:]]==['lo'] and len((root/'net/route').read_text().splitlines())<=1 and not any(s.split()[-1]!='lo' for s in (root/'net/ipv6_route').read_text().splitlines() if s.strip()),'routes')
+          def snapshot(r):
+              out={}
+              for top,dirs,files in os.walk(r,followlinks=False):
+                  for n in sorted(dirs+files):
+                      p=P(top)/n
+                      s=p.lstat()
+                      rel=p.relative_to(r).as_posix()
+                      ck(rel=='dest'or rel.startswith('dest/'),'destination')
+                      ck(stat.S_ISREG(s.st_mode)or stat.S_ISDIR(s.st_mode),'type')
+                      ck(s.st_uid==s.st_gid==65534 and not s.st_mode&0o7000,'owner')
+                      if stat.S_ISREG(s.st_mode):ck(s.st_nlink==1 and s.st_size<=2097152,'file')
+                      out[rel]=[oct(s.st_mode&0o777),s.st_size,s.st_mtime_ns,H(p.read_bytes()) if stat.S_ISREG(s.st_mode) else 'dir']
+              return out
+          def checktrace(name,require_exit):
+              tracefiles=sorted(tmp.glob('trace.*'))
+              ck(tracefiles,'empty')
+              counts=collections.Counter();bad=collections.Counter();times=[];end=0;activity=[];seq=hashlib.sha256()
+              for f in tracefiles:
+                  data=f.read_bytes()
+                  ck(data and data.endswith(b'\n') and len(data)<24000000,'truncated')
+                  seq.update(data)
+                  lasttime=0
+                  for row in data.decode('utf8','replace').splitlines():
+                      tm,_,body=row.partition(' ')
+                      ck(re.fullmatch(r'\d+\.\d+',tm) and float(tm)>=lasttime,'clock')
+                      lasttime=float(tm)
+                      body=body.lstrip()
+                      if body.startswith('+++'):end+=1;continue
+                      if body.startswith('---'):continue
+                      op=body.partition('(')[0]
+                      if '<unfinished ...>' in body and 'killed by SIGKILL' in data[-256:].decode('utf8','replace'):
+                          counts['terminated_in_call']+=1
+                          continue
+                      ck(re.fullmatch(r'[a-zA-Z_0-9]+',op) and re.search(r'\s=\s',body),'trace_line')
+                      counts[op]+=1
+                      error=re.search(r' = -1 ([A-Z0-9_]+)',body)
+                      if error:bad[op+'_'+error.group(1)]+=1
+                      if ('/work/dest' in body or '/input.tgz'in body or '/sentinel'in body)and op in ('write','writev','open','openat','read','chmod','rename','unlink','mkdir','link','symlink','fchmod','unlinkat','mkdirat','pwrite64','ftruncate'):
+                          typ='seed' if '/input.tgz' in body else 'guard' if '/sentinel' in body else 'index' if 'index.js'in body else 'dest'
+                          activity.append((tm,op,typ,error.group(1)if error else 'ok'))
+              if require_exit:ck(end==len(tracefiles),'end_count')
+              ck(sum(counts.values())>0,'no_events')
+              ordered=sorted(activity,key=lambda r:r[0])
+              return dict(traceHash=seq.hexdigest(),streams=len(tracefiles),ends=end,ops=dict(counts),denied=dict(bad),events=[a[1:]for a in ordered if a[2]!='dest' or a[1]in ('write','writev','pwrite64','rename','link','symlink')])
+          def scopekill():
+              if (cg/'cgroup.kill').exists():
+                  (cg/'cgroup.kill').write_text('1')
+          def monitor_alive(p):return p.poll() is None
+          def experiment(name,blob):
+              global tmp,base,cg,canaries
+              tmp=P(tempfile.mkdtemp(dir='/tmp',prefix='dip09-'))
+              cg=CG/tmp.name;base=tmp/'root';base.mkdir();cg.mkdir()
+              canaries=[tmp/'outside',tmp/'fake-credential']
+              for p in canaries:p.write_bytes(b'SYNTHETIC')
+              for k,v in [('cpu.max',CPU),('memory.max',str(RAM)),('memory.swap.max','0'),('pids.max',str(PIDS))]:
+                  (cg/k).write_text(v);ck((cg/k).read_text().strip()==v,'limit')
+              ack,go=os.pipe();recv,sendfd=os.pipe()
+              boot=os.fork()
+              if not boot:
+                  try:
+                      os.dup2(ack,0);os.dup2(sendfd,1);os.dup2(os.open('/dev/null',os.O_WRONLY),2)
+                      os.closerange(3,1048576)
+                      ck(os.read(0,1)==b'x','boot')
+                      runchild(name,blob)
+                  except BaseException as e:
+                      os.write(1,canon(fail(e))+b'\n')
+                  os._exit(40)
+              os.close(ack);os.close(sendfd)
+              (cg/'cgroup.procs').write_text(str(boot))
+              snaps=[];derived=None;completed=False;child_status=None;trace=None;sup=None;child=None;facts={};extra={};pf=[];start=time.monotonic()
+              def message(timeout=24):
+                  finish=time.monotonic()+timeout
+                  while time.monotonic()<finish:
+                      if trace and trace.poll()!=None:raise RuntimeError('trace_dead')
+                      if sup and sup.poll()!=None:raise RuntimeError('supervisor_dead')
+                      if select.select([recv],[],[],.025)[0]:
+                          b=os.read(recv,4096)
+                          ck(b.endswith(b'\n'),'pipe')
+                          v=json.loads(b)
+                          if 'error'in v:
+                              log('payload-stop',name=name,code=str(v.get('code'))[:30],line=v.get('line'))
+                              raise RuntimeError('payload')
+                          return v
+                  raise RuntimeError('timeout')
+              def advance():
+                  os.write(go,b'x');return message()
+              def empty():
+                  finish=time.monotonic()+4
+                  while time.monotonic()<finish and kv(cg/'cgroup.events')['populated']:time.sleep(.015)
+                  ck(not procs() and kv(cg/'cgroup.events')['populated']==0,'leak')
+              def budget():
+                  return sum(f.stat().st_size for f in tmp.glob('trace.*'))
+              try:
+                  a=advance()
+                  ck(a['pid']==1 and os.waitpid(boot,0)[1]==0,'pid')
+                  child,=procs()
+                  proc=P('/proc',str(child));work=proc/'root/work'
+                  guard(child)
+                  trace=sp.Popen(['/usr/bin/strace','-q','-ff','-ttt','-yy','-s','160','-o',str(tmp/'trace'),'-p',str(child)],stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.PIPE)
+                  for _ in range(300):
+                      if int(status(child)['TracerPid'])==trace.pid:break
+                      time.sleep(.01)
+                  ck(int(status(child)['TracerPid'])==trace.pid,'attach')
+                  sup=sp.Popen(['/usr/bin/python3.12','-I','-S','-B','-c',supervisor,str(cg),str(trace.pid),str(child),'32768' if name=='capacity' else '24000000'],stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.DEVNULL)
+                  ck(select.select([sup.stdout],[],[],3)[0]and sup.stdout.readline()==b'READY\n','watch')
+                  v=advance()
+                  if name=='probe':
+                      for phase in range(1101,1105):
+                          ck(v==[phase],'barrier')
+                          snaps.append(observe11(child,trace,phase))
+                          log('snapshot',phase=phase,measurement=snaps[-1])
+                          v=advance()
+                  if name in ('supervisor','monitor','timeout','capacity'):
+                      ck(v['sleepers'],'sleep')
+                      for _ in range(100):
+                          if len(procs())==3:break
+                          time.sleep(.02)
+                      ids=procs()
+                      ck(len(ids)==3 and any(int(status(i)['PPid'])in set(ids)-{child}for i in ids),'family')
+                      pf=[os.pidfd_open(i)for i in ids]
+                      os.write(go,b'x')
+                      t=time.monotonic()
+                      if name=='supervisor':sup.kill()
+                      elif name=='monitor':trace.kill()
+                      elif name=='capacity':pass
+                      else:
+                          sup.stdin.write(b't');sup.stdin.flush()
+                      dead=sup.wait(timeout=4)
+                      if dead==-9:
+                          ck(name=='supervisor','supdeath')
+                          scopekill()
+                      else:ck(dead==(32 if name=='monitor'else 35 if name=='capacity' else 33),'watch_reason')
+                      empty()
+                      dt=time.monotonic()-t
+                      ck(len(select.select(pf,[],[],.5)[0])==3 and (1<=dt<4 if name=='timeout'else dt<3),'tree')
+                      facts=dict(reason=dead,elapsed=round(dt,4),terminated=3)
+                  elif name=='limits':
+                      ck(v['den']==[2]*4 and v['net']==[1]*3 and v['blocked']==v['wrongfd']==1 and v['ro']==30 and v['space']==28,'isolation')
+                      a=os.statvfs(work);ck(a.f_bavail==0 and a.f_ffree>0,'bytes')
+                      q=advance();b=os.statvfs(work)
+                      ck(q['inode']==28 and b.f_ffree==0 and b.f_bavail>0,'inode')
+                      ck(advance()['cpu']==1,'load')
+                      cpu=kv(cg/'cpu.stat');t=time.monotonic()
+                      ck(advance()['cpu']==2,'burn')
+                      wall=time.monotonic()-t;now=kv(cg/'cpu.stat')
+                      used=(now['usage_usec']-cpu['usage_usec'])/1e6
+                      throttled=now['nr_throttled']-cpu['nr_throttled']
+                      ck(throttled>0 and used<wall*.5+.12,'cpu')
+                      o=advance();oom=kv(cg/'memory.events')['oom_kill']
+                      ck(o['oom']==-9 and oom>0,'oom')
+                      result=advance();ck(result['pidLimit']==11 and len(procs())==PIDS and kv(cg/'pids.events')['max']>0,'pids')
+                      facts=dict(**v,**q,**o,**result,oomkill=oom,active=len(procs()),throttled=throttled,used=used,wall=wall)
+                      scopekill()
+                  else:
+                      guard(child,True)
+                      ck(v['version']=='v22.24.0' and v['hash']==base64.b64encode(hashlib.sha512(blob).digest()).decode() and v['locked']=='EROFS' and v['outside'] in ('EACCES','ENOENT'),'loader')
+                      ck(len(procs())==1,'unexpected_process')
+                      facts=dict(receipt=v,tree=snapshot(work),threads=int(status(child)['Threads']))
+                      ck(name=='probe','probe_only')
+                      os.write(go,b'x')
+                  empty()
+                  if name not in ('monitor','supervisor','timeout','capacity'):
+                      ck(sup.wait(timeout=4)==0,'supervisor')
+                  rc=trace.wait(timeout=5)
+                  ck(rc==(-9 if name=='monitor'else 0),'tracer')
+                  ck(budget()<24000000,'volume')
+                  err=trace.stderr.read(65536)
+                  if name=='probe':
+                      waited,code=os.waitpid(child,0)
+                      ck(waited==child,'wait')
+                      child_status=os.waitstatus_to_exitcode(code)
+                      derived=inspect11(snaps,tmp,rc,child_status,err)
+                  if name=='capacity':ck(budget()>=32768,'capacity')
+                  if name not in ('monitor','capacity'):
+                      tr=checktrace(name,True)
+                      if name=='probe':
+                          opens=sum(a[0]in ('open','openat')and a[1]=='seed'and a[2]=='ok' for a in tr['events'])
+                          ck(opens==33,'event_count')
+                          facts['calibratedOpens']=opens
+                          ck(v['code']=='EPERM' and tr['ops'].get('execveat')==1 and tr['denied'].get('socket_EPERM') and tr['ops'].get('read')and tr['ops'].get('write'),'trace_probe')
+                          for family in ['open','rename','unlink','chmod','link','symlink','clone']:
+                              ck(any(k.startswith(family)for k in tr['ops']),'observe_'+family)
+                          ck(any(x[1]=='guard'and x[2]=='EACCES'for x in tr['events']),'trace_denial')
+                      if 'receipt'in facts:ck(derived is not None,'adapter_required')
+                      extra=tr
+                  ck(all(p.read_bytes()==b'SYNTHETIC'for p in canaries),'outside')
+                  completed=True
+                  facts.update(cpu=kv(cg/'cpu.stat')['usage_usec'],memory=int((cg/'memory.peak').read_text()),wallMs=round(1000*(time.monotonic()-start)),bytes=budget(),outside=True)
+              except BaseException as ex:
+                  brief={}
+                  for f in sorted(tmp.glob('trace.*'))[:2]:
+                      rows=f.read_bytes()[-12000:].decode('utf8','ignore').splitlines()
+                      brief['last']=re.findall(r'^\d+\.\d+ ([a-z0-9_]+)\(', '\n'.join(rows),re.M)[-10:]
+                      brief['errors']=re.findall(r'^\d+\.\d+ ([a-z0-9_]+)\(.* = -1 (\w+)', '\n'.join(rows),re.M)[-8:]
+                  log('gate-stop',case=name,**fail(ex),diagnostic=brief)
+                  raise
+              finally:
+                  scopekill()
+                  for obj in [sup,trace]:
+                      if obj and obj.poll()==None:obj.kill();obj.wait(timeout=4)
+                  empty()
+                  for fd in pf+[go,recv]:os.close(fd)
+                  while True:
+                      try:
+                          ck(os.waitpid(-1,os.WNOHANG)[0]>0,'unreaped')
+                      except ChildProcessError:break
+                  ck(not os.path.ismount(base)and not os.listdir(base),'mount_cleanup')
+                  cg.rmdir()
+                  shutil.rmtree(tmp)
+                  ck(not tmp.exists() and not cg.exists(),'cleanup')
+                  log('cleanup',case=name,empty=True,reaped=True,removed=True,mountGone=True,unchanged=facts.get('outside') is True)
+              if name=='probe':
+                  ck(completed and facts['outside'] and derived,'evidence')
+                  clean=canon(dict(session=derived[0][0],process=derived[0][1],empty=True,removed=True,mountGone=True,reaped=True,unchanged=facts['outside']))
+                  finish11(derived,clean)
+              log(name,cleanup=True,scopeEmpty=True,**facts,**extra)
+          try:
+              for n in ('probe','limits','supervisor','monitor','capacity','timeout'):
+                  experiment(n,b'harmless-input')
+              log('gates',calibration=True,sandboxChecks=6,extractor=False,reason='async_contract_unqualified')
+          except BaseException as ex:
+              log('stop',**fail(ex))
+              sys.exit(1)
+          ISOLATED
