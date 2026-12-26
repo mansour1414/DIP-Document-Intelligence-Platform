@@ -1,12 +1,12 @@
-name: DIP Wave 02 isolated qpdf
+name: DIP Wave 04 isolated Trixie
 on:
   push:
-    branches: [wave02/qpdf-20261226-4753a66]
+    branches: [wave04/trixie-20261226-c255ff4]
 permissions:
   contents: read
 jobs:
-  qpdf:
-    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/wave02/qpdf-20261226-4753a66' && github.event.created && !github.event.deleted && github.run_attempt == 1
+  trixie:
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.ref == 'refs/heads/wave04/trixie-20261226-c255ff4' && github.event.created && !github.event.deleted && github.run_attempt == 1
     strategy:
       fail-fast: false
       matrix:
@@ -18,7 +18,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
-      TARGET: qpdf
+      TARGET: trixie
       ARCH: ${{ matrix.arch }}
       PASS: "1"
     steps:
@@ -26,6 +26,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
+          sparse-checkout: /.github/wave04/
+          sparse-checkout-cone-mode: false
       - name: Verify native runner and build once
         id: build
         shell: bash
@@ -116,78 +118,73 @@ jobs:
           dpkg --compare-versions "$engine" ge 29.10.2
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
           cd "$RUNNER_TEMP"
-          mkdir inputs out
-          cp "$GITHUB_WORKSPACE"/.github/wave02/{native.sh,functional.py} inputs/
-          cd inputs
-          fetch https://q.ql.org/pubkey.asc 8ee58e8bb6bfaabf2377d3a465b625afa8c9e76b55ce3142a2390404e77e1c0e q.asc
-          fetch https://github.com/qpdf/qpdf/releases/download/v12.4.4/qpdf-12.4.4.tar.gz a01a144904e591f075ffb9e9e559efb52996279badd88ac46d662d3bbc5e36ef qpdf.tar.gz
-          fetch https://github.com/qpdf/qpdf/releases/download/v12.4.4/qpdf-12.4.4.tar.gz.asc 7706862bf1a80db491c928e7a2179cd17796f13532980fd25c52a79b27f7cd49 qpdf.tar.gz.asc
-          gpg --batch --dearmor -o q.gpg q.asc
-          gpgv --keyring ./q.gpg --status-fd 1 qpdf.tar.gz.asc qpdf.tar.gz | grep -F 'VALIDSIG C2C96B10011FE009E6D1DF828A75D10998012C7E' > "$ev/verified.txt"
-          sha256sum qpdf.tar.gz qpdf.tar.gz.asc q.asc native.sh functional.py >> "$ev/verified.txt"
-          curl --proto '=https' -fsSL --retry 2 https://api.github.com/repos/qpdf/qpdf/releases/latest | jq -e '.tag_name=="v12.4.4"'
-          curl --proto '=https' -fsSL --retry 2 https://api.github.com/repos/qpdf/qpdf/security-advisories?per_page=100 | jq -r '.[] | [.ghsa_id,.updated_at] | @tsv' | LC_ALL=C sort > "$ev/advisories.tsv"
-          echo "3d86dbbae8eecd07431666fdf331565fe2e1f5a8e1eaad6d523825a7552cbf3c  $ev/advisories.tsv" | sha256sum -c -
-          cd ..
-          deb=https://snapshot.debian.org/archive/debian/20261224T000000Z
-          sec=https://snapshot.debian.org/archive/debian-security/20261224T000000Z
-          fetch "$deb/dists/bookworm/InRelease" 77737fa4b34f2693e982cc9ee35736816c35a7778fc2d326cc1bbf5b301fe1aa bookworm.sig
-          fetch "$deb/dists/bookworm-updates/InRelease" f78338fcd88f02366d90618895c5f57dca8411b33b709a78eb8c01f419c41555 updates.sig
-          fetch "$sec/dists/bookworm-security/InRelease" 507094dca5144ab05316499523ea28dfbcf8b9abfc291a1cc45661e53df0e462 security.sig
-          sha256sum *.sig > "$ev/snapshots.txt"
-          until_utc=$(sed -n 's/^Valid-Until: //p' security.sig)
-          test -n "$until_utc"
-          echo "$until_utc" >> "$ev/snapshots.txt"
-          test "$(date -ud "$until_utc" +%s)" -gt "$(date -u +%s)"
-          base=docker.io/library/debian@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
+          set -euo pipefail
+          base=docker.io/library/debian@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
           docker buildx imagetools inspect "$base" --raw > index.json
           echo "${base##*@sha256:}  index.json" | sha256sum -c -
           child=$(jq -er --arg a "$ARCH" '.manifests[]|select(.platform.os=="linux" and .platform.architecture==$a)|.digest' index.json)
           case "$ARCH" in
-            amd64) test "$child" = sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b ;;
-            arm64) test "$child" = sha256:898b9f95fe67a02cfcc6bf94ad4876c4294e434edc9052e858cb430c2af40ec5 ;;
+            amd64) test "$child" = sha256:110eb7328fd5fe79e6ffe98b9049db1d444f645f6978f5b3575aefdf998d4dea ;;
+            arm64) test "$child" = sha256:ce37a7687975666b0c8a9df65d81d466f03c8bc7296f4e1d36ecc5e4a592e0e7 ;;
           esac
           echo "$base $child" > "$ev/base.txt"
-          cat > apt.list <<EOF
-          deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] $deb bookworm main
-          deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] $deb bookworm-updates main
-          deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] $sec bookworm-security main
+          dir="$GITHUB_WORKSPACE/.github/wave04"
+          mkdir -p pins/wheels probes checks
+          cp "$dir"/{functional.py,office.py,test.sh} probes/
+          cp "$dir/provision.sh" pins/
+          cp "$dir/$ARCH.txt" pins/requirements.txt
+          cp pins/requirements.txt probes/
+          cp pins/requirements.txt "$ev/requirements.txt"
+          deb=https://snapshot.debian.org/archive/debian/20261224T000000Z
+          sec=https://snapshot.debian.org/archive/debian-security/20261224T000000Z
+          fetch "$deb/dists/trixie/InRelease" bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870 pins/trixie.asc
+          fetch "$deb/dists/trixie-updates/InRelease" 843ac37c91371f51d400b40183bcaead1f3348bc3487e40468de7686c87fb262 pins/trixie-updates.asc
+          fetch "$sec/dists/trixie-security/InRelease" 5e86dfecb465252095829c1e237fc96d956dba1b14873dd36a9c5b8f8be80a6a pins/trixie-security.asc
+          cat > pins/verified.list <<EOF
+          deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] $deb trixie main
+          deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] $deb trixie-updates main
+          deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] $sec trixie-security main
           EOF
-          docker run --name provision --platform "linux/$ARCH" -v "$PWD/apt.list:/verified.list:ro" \
+          sha256sum pins/*.asc > "$ev/snapshots.txt"
+          for s in trixie-security trixie-updates; do
+            until_utc=$(sed -n 's/^Valid-Until: //p' "pins/$s.asc")
+            test -n "$until_utc"
+            test "$(date -ud "$until_utc" +%s)" -gt "$(date -u +%s)"
+          done
+          while read -r h url; do
+            [[ "$url" == https://files.pythonhosted.org/packages/* ]]
+            name=${url##*/}
+            [[ "$name" =~ ^[a-zA-Z0-9_.+-]+\.whl$ ]]
+            fetch "$url" "$h" "pins/wheels/$name"
+          done < "$dir/$ARCH.wheels"
+          sha256sum pins/wheels/*.whl > "$ev/wheels.txt"
+          test "$(wc -l < "$ev/wheels.txt")" = 26
+          docker pull --platform "linux/$ARCH" "docker.io/library/debian@$child"
+          for s in trixie-security trixie-updates; do
+            test "$(date -ud "$(sed -n 's/^Valid-Until: //p' "pins/$s.asc")" +%s)" -gt "$(date -u +%s)"
+          done
+          echo "BUILD_START $ARCH"
+          timeout 1500 docker run --name trixie4 --platform "linux/$ARCH" \
+            --cpus 2 --memory 5g --pids-limit 512 -v "$PWD/pins:/pins:ro" \
             -v /etc/ssl/certs/ca-certificates.crt:/runner-ca.crt:ro "docker.io/library/debian@$child" \
-            bash -euc '
-              test "$(dpkg --print-architecture)" = "$1"
-              test "$(uname -m)" = "$2"
-              apt_snapshot() {
-                apt-get -o Dir::Etc::sourcelist=/verified.list -o Dir::Etc::sourceparts=- \
-                  -o Acquire::https::CaInfo=/runner-ca.crt -o Acquire::Check-Valid-Until=true \
-                  -o Acquire::Retries=3 -o APT::Update::Error-Mode=any "$@"
-              }
-              apt_snapshot update
-              DEBIAN_FRONTEND=noninteractive apt_snapshot install -y --no-install-recommends \
-                g++ make cmake pkg-config zlib1g-dev libjpeg62-turbo-dev libgnutls28-dev perl \
-                diffutils python3 pango1.0-tools poppler-utils fonts-dejavu-core ca-certificates
-              test ! -e /usr/bin/npm && test ! -e /usr/bin/node && test ! -e /usr/bin/qpdf
-              dpkg-query -W cmake g++ libgnutls28-dev
-            ' _ "$ARCH" "$host"
-          # Snapshot only the throwaway compiler environment. Never publish it.
-          docker commit provision dip-compiler:local > "$ev/compiler-id.txt"
-          test "$(id -u)" -ne 0
-          test "$(date -ud "$until_utc" +%s)" -gt "$(date -u +%s)"
-          timeout 2100 docker run --user "$(id -u):$(id -g)" --network none --read-only \
-            --cap-drop ALL --security-opt no-new-privileges --cpus 2 --memory 6g --pids-limit 384 \
-            --tmpfs /tmp:rw,exec,nosuid,nodev,size=4g,mode=1777 \
-            -v "$PWD/inputs:/inputs:ro" -v "$PWD/out:/out:rw" \
-            dip-compiler:local bash /inputs/native.sh "$host"
+            bash /pins/provision.sh "$ARCH" "$host"
+          docker commit --change 'USER 1001:1001' --change 'CMD ["/opt/test/bin/python","--version"]' trixie4 trixie4:local > "$ev/id.txt"
+          echo "BUILD_DONE $ARCH"
+          docker image inspect trixie4:local | jq '.[0]|{Id,Size,Os,Architecture,RootFS}' > "$ev/config.json"
+          sudo -n chown 1001:1001 checks
+          timeout 720 docker run --read-only --network none --cap-drop ALL --security-opt no-new-privileges \
+            --cpus 2 --memory 5g --pids-limit 384 --tmpfs /tmp:rw,nosuid,nodev,size=1500m,mode=1777 \
+            -v "$PWD/probes:/probes:ro" -v "$PWD/checks:/out" trixie4:local bash /probes/test.sh
+          echo "FUNCTIONAL_DONE $ARCH"
       - name: SBOM and security inventory
-        if: "!cancelled() && hashFiles('.github/wave02/native.sh') != ''"
+        if: "!cancelled() && hashFiles('.github/wave04/test.sh') != ''"
         shell: bash
         run: |
           set -euo pipefail
           trap 'echo "Failure at line $LINENO"' ERR
           ev="$RUNNER_TEMP/evidence"
           cd "$RUNNER_TEMP"
-          test -f out/staged.sha256 || exit 1
+          test -s "$ev/id.txt" || exit 1
           case "$ARCH" in
             amd64)
               curl -fsSL --proto "=https" --proto-redir "=https" --retry 3 https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz -o syft.tgz
@@ -212,36 +209,21 @@ jobs:
           ./grype db update
           ./grype db status > "$ev/grype-db.txt"
           export GRYPE_DB_AUTO_UPDATE=false
-          cd "$RUNNER_TEMP"
-          ./syft "dir:out/stage" -o "spdx-json=$ev/stage.spdx.json"
-          ./syft "docker:dip-compiler:local" -o "syft-json=compiler.json"
-          ./syft convert compiler.json -o "spdx-json=$ev/compiler.spdx.json"
-          ./grype sbom:compiler.json -o json > compiler.findings
-          jq '[.matches[]|{id:.vulnerability.id,severity:.vulnerability.severity,package:.artifact.name,version:.artifact.version,fix:.vulnerability.fix.versions}]' compiler.findings > "$ev/compiler-findings.json"
-          python3 - "$ev" <<'PY'
-          from pathlib import Path
-          import json,sys,hashlib
-          ev=Path(sys.argv[1])
-          root=Path("out/stage/opt/dip-qpdf")
-          parts=[]
-          for name,typ,rel in [("qpdf","application","bin/qpdf"),("libqpdf","library","lib/libqpdf.so.30.4.4")]:
-              h=hashlib.sha256((root/rel).read_bytes()).hexdigest()
-              parts.append(dict(name=name,type=typ,version="12.4.4",cpe="cpe:2.3:a:qpdf:qpdf:12.4.4:*:*:*:*:*:*:*",hashes=[{"alg":"SHA-256","content":h}],licenses=[{"license":{"id":"Apache-2.0"}}]))
-          (ev/"qualified.cdx.json").write_text(json.dumps(dict(bomFormat="CycloneDX",specVersion="1.5",version=1,components=parts)))
-          PY
-          ./grype "sbom:$ev/qualified.cdx.json" -o json > q.findings
-          jq '{matches:[.matches[]|{id:.vulnerability.id,severity:.vulnerability.severity,package:.artifact.name,version:.artifact.version,fix:.vulnerability.fix.versions}],ignored:(.ignoredMatches|length)}' q.findings > "$ev/q-findings.json"
+          ./syft "docker:trixie4:local" -o syft-json=trixie.json
+          ./syft convert trixie.json -o "spdx-json=$ev/runtime.spdx.json"
+          ./syft "docker:trixie4:local" --scope all-layers -o "spdx-json=$ev/layers.spdx.json"
+          ./grype sbom:trixie.json -o json > scan.json
+          jq '[.matches[]|{id:.vulnerability.id,severity:.vulnerability.severity,package:.artifact.name,version:.artifact.version,fix:.vulnerability.fix.versions,ns:.vulnerability.namespace}]' scan.json > "$ev/matches.json"
+          jq '(.ignoredMatches // [])|length' scan.json > "$ev/ignored.txt"
           echo "SCAN_DONE $ARCH"
-      - name: Collect non-sensitive evidence
+      - name: Collect synthetic measurements
         if: "!cancelled()"
         shell: bash
         run: |
-          set -eu
-          ev="$RUNNER_TEMP/evidence"
-          mkdir -p "$ev"
-          if test -d "$RUNNER_TEMP/out"; then
-            find "$RUNNER_TEMP/out" -maxdepth 1 -type f \( -name '*.txt' -o -name '*.sha256' -o -name NOTICE.md -o -name Artistic-2.0 \) -exec cp -- {} "$ev/" \;
-          fi
+          cd "$RUNNER_TEMP"
+          for n in dpkg.tsv links.txt native.txt platform.txt tests.json arabic.json english.json table.json slide.json ara.txt eng.txt dual.txt ocr.txt; do
+            if test -f "checks/$n" && test ! -L "checks/$n"; then cp "checks/$n" "evidence/$n"; fi
+          done
       - name: Seal evidence
         if: "!cancelled()"
         shell: bash
