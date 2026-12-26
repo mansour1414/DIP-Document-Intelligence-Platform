@@ -1,0 +1,676 @@
+name: DIP Wave 12 synthetic corpus
+on:
+  push:
+    branches: [wave12/corpus-20261226-d2b334f]
+permissions: {}
+jobs:
+  qualify:
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.event.created && github.run_attempt == '1' && github.ref == 'refs/heads/wave12/corpus-20261226-d2b334f'
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify runner and isolate synthetic signals
+        env:
+          PLATFORM: ${{ runner.environment }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          ulimit -c 0
+          export PATH=/usr/bin:/bin
+          test "$PLATFORM" = github-hosted
+          test "$RUNNER_ARCH" = X64
+          test "$RUNNER_OS" = Linux
+          echo "W12_IMAGE $ImageOS $ImageVersion"
+          test "$ImageOS" = ubuntu24
+          test "$ImageVersion" = 20261129.29.1
+          cd /tmp
+          /usr/bin/sha256sum -c - <<'PINNED'
+          e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f  /usr/bin/python3.12
+          b4d9140a7797ccf3ac14f5d9d579b64f157111662940cb8330c632b11a8cea8e  /usr/lib/x86_64-linux-gnu/libseccomp.so.2.5.5
+          6ae6665cc51295ea8aaba94a3377dafa563f950aafc6296c0704fb33401a31ff  /usr/bin/sudo
+          755a371e86cc9f564ab54f66140747700fb0a103f698f659f2060f707897e09a  /usr/lib/x86_64-linux-gnu/libc.so.6
+          aad3e24f186e6c0a1c7efa8f16004f951f527db86f6451d30118657384a456c1  /usr/lib/python3.12/lib-dynload/_ctypes.cpython-312-x86_64-linux-gnu.so
+          12690a043dfd555a6c14ccc1564f5649c18f1762c0d6ff66729948130898ec52  /usr/bin/timeout
+          886e5fa8be716b03eeda48856e0f04493f2969fc148fb7812594ffac647fa050  /usr/bin/env
+          cc2a19017c37132e4ad46c1fbddea6472262d0a62a0b8585c383706c20005ea1  /usr/bin/dpkg-query
+          bc5945feb8bd26203ebfafea5ce1878bb2e32cb8fb50ab7ae395cfb1e1aaaef1  /usr/bin/bash
+          4d2db56c867e5324e0084c9e897f6360d37517de77ac96f2bd31494223d69a60  /usr/bin/sha256sum
+          00f593fe192f2851b8ce23b25cec2488d769beb5a8f63e8c9e563071e1075153  /usr/lib/x86_64-linux-gnu/libffi.so.8.1.4
+          567180a568ad6af680314fdcb4d963246985e682b28a9e8fafed8b09abbd50af  /usr/bin/dpkg
+          28f957c227012de0b18d1bd7fff2d396cb693ea60ed8013be68de071e84b5001  /usr/bin/strace
+          PINNED
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' python3.12-minimal)" = "3.12.3-1ubuntu0.17"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libpython3.12-stdlib)" = "3.12.3-1ubuntu0.17"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libpython3.12-minimal)" = "3.12.3-1ubuntu0.17"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libseccomp2)" = "2.5.5-1ubuntu3.1"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libc6)" = "2.39-0ubuntu8.12"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libffi8)" = "3.4.6-1build1"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' sudo)" = "1.9.15p5-3ubuntu5.24.04.4"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' coreutils)" = "9.4-3ubuntu6.3"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' bash)" = "5.2.21-2ubuntu4"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' dpkg)" = "1.22.6ubuntu6.6"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' strace)" = "6.8-0ubuntu2"
+          echo 'W12_verified 13 11'
+          inputs=$(mktemp -d /tmp/dip12in.XXXXXXXX)
+          trap 'rm -f -- "$inputs"/da0a1c98e295b19bf90c5840431e659b00b7b814a34fb0f154b38040131cf2a1 "$inputs"/25ad975b7712601868a3a575df797d4f90fd9a626aae8f4696e85363030992ae && rmdir -- "$inputs"' EXIT
+          /usr/bin/env -i PATH=/usr/bin:/bin LANG=C /usr/bin/python3.12 -I -S -B - "$inputs" <<'PREPARE'
+          import urllib.request as u,sys,json,hashlib,os
+          from pathlib import Path
+          class Clean(u.HTTPRedirectHandler):
+              def redirect_request(self,*a,**kw):
+                  r=super().redirect_request(*a,**kw)
+                  if r is not None:
+                      assert r.type=='https'
+                      r.remove_header('Authorization')
+                  return r
+          op=u.build_opener(Clean)
+          def get(url,lim,t=None):
+              r=u.Request(url)
+              if t:r.add_unredirected_header('Authorization','Bearer '+t)
+              with op.open(r,timeout=60)as f:
+                  assert f.status==200 and f.geturl().startswith('https://')
+                  return f.read(lim+1)
+          token=json.loads(get('https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/node:pull',32768))['token']
+          for d,n in [('da0a1c98e295b19bf90c5840431e659b00b7b814a34fb0f154b38040131cf2a1', 3873817), ('25ad975b7712601868a3a575df797d4f90fd9a626aae8f4696e85363030992ae', 56406001)]:
+              b=get('https://registry-1.docker.io/v2/library/node/blobs/sha256:'+d,n,token)
+              assert len(b)==n and hashlib.sha256(b).hexdigest()==d
+              (Path(sys.argv[1])/d).write_bytes(b)
+              print('INPUT',d,n)
+          PREPARE
+          /usr/bin/sudo -n /usr/bin/env -i PATH=/usr/bin:/bin LANG=C /usr/bin/timeout -k 3s 780s /usr/bin/python3.12 -I -S -B - "$inputs" <<'ISOLATED'
+          layers=[('da0a1c98e295b19bf90c5840431e659b00b7b814a34fb0f154b38040131cf2a1', 3873817), ('25ad975b7712601868a3a575df797d4f90fd9a626aae8f4696e85363030992ae', 56406001)]
+          pins={'lib/ld-musl-x86_64.so.1': 'cc3e02006173e4d7c11c5d37deded8749cfe7786f71a70a5c87fa6f509714647', 'usr/lib/libgcc_s.so.1': '5ea51dd885b6fc691eccc569d0bda739204204f6161e97075b26dc9c050d1ca1', 'usr/lib/libstdc++.so.6.0.34': '7b0bcdd718be1b74e7fe64873eb46798a0020cac52f216e9be95a0aea4d47145', 'usr/local/bin/node': '95f10abeb6dfff92d41a7decd51fe75f3eb4f57ced46ed4bb43625c70b17b4d7'}
+          treehash='015d4d7db29f952559d1e001658d921cf28302a16ee80af94debc93d5a81273b'
+          supervisor="import os,sys,select,time\nfrom pathlib import Path as P\ncg=P(sys.argv[1])\ncgtemp=P('/tmp')/cg.name\ntracer=os.pidfd_open(int(sys.argv[2]))\ntarget=os.pidfd_open(int(sys.argv[3]))\nuntil=time.monotonic()+35\nreason=34\nprint('READY',flush=True)\nwhile True:\n    ready=select.select([0,tracer,target],[],[],.025)[0]\n    if target in ready:sys.exit(0)\n    if 0 in ready:\n        if os.read(0,1)!=b't':break\n        until=time.monotonic()+1.2\n        reason=33\n    if tracer in ready:\n        if (cg/'cgroup.procs').read_text().strip()=='' or select.select([target],[],[],.02)[0]:sys.exit(0)\n        reason=32\n        break\n    if sum(p.stat().st_size for p in cgtemp.glob('trace.*'))>=int(sys.argv[4]):\n        reason=35\n        break\n    if time.monotonic()>=until:break\n(cg/'cgroup.kill').write_text('1')\nsys.exit(reason)\n"
+          js=b"'use strict'\nconst fs=require('node:fs'), crypto=require('node:crypto')\nconst cr=require('node:module').createRequire\nfunction must(c){if(!c)throw Error('contract')}\nfunction deny(f,ok){try{f()}catch(e){if(ok.includes(e.code))return e.code;throw e}throw Error('denial')}\nfunction out(x){fs.writeSync(1,JSON.stringify(x)+'\\n');const b=Buffer.alloc(1);must(fs.readSync(0,b,0,1,null)===1)}\nasync function main(){\n must(process.version==='v22.24.0' && process.arch==='x64' && process.getuid()===65534)\n must(process.cwd()==='/work' && Object.keys(process.env).sort().join(',')==='HOME,LANG,PATH,UV_THREADPOOL_SIZE')\n const locked=deny(()=>fs.writeFileSync('/control/probe','x'),['EROFS'])\n const outside=deny(()=>fs.readFileSync('/sentinel'),['EACCES','ENOENT'])\n const badwrite=deny(()=>fs.writeFileSync('/sentinel','x'),['EROFS','EACCES'])\n const mode=process.argv[2]\n let sample\n if(mode==='probe'){\n   sample=Buffer.alloc(14)\n   out([1101])\n   const fd=fs.openSync('/input.tgz','r')\n   out([1102])\n   let pos=0\n   while(pos<14){const n=fs.readSync(fd,sample,pos,14-pos,null);must(n>0);pos+=n}\n   out([1103])\n   fs.closeSync(fd)\n   for(let i=0;i<32;i++)fs.closeSync(fs.openSync('/input.tgz','r'))\n   out([1104])\n }else{\n   must(['stream','offset','cancel','default'].includes(mode))\n   await new Promise((yes,no)=>fs.stat('/work',(e,r)=>e?no(e):yes()))\n   const parts=[]\n   const options=mode==='offset'?{start:0,highWaterMark:4}:mode==='default'?{}:{highWaterMark:5}\n   out([1101])\n   await new Promise((yes,no)=>{\n     const s=fs.createReadStream('/input.tgz',options)\n     s.once('open',()=>{out([1102]);if(mode==='cancel')s.destroy()})\n     s.on('data',b=>parts.push(b))\n     s.once('error',no)\n     s.once('close',()=>{must(s.destroyed && (mode==='cancel'?!s.readableEnded:s.readableEnded));yes()})\n   })\n   out([1103])\n   sample=Buffer.concat(parts)\n   out([1104])\n }\n must(sample.equals(Buffer.from(mode==='cancel'?'':'harmless-input')))\n const hash=crypto.createHash('sha512').update(sample).digest('base64')\n const identity={version:process.version,locked,outside,badwrite,hash}\n  fs.writeFileSync('ok','w')\n  must(fs.readFileSync('ok','utf8')==='w')\n  fs.chmodSync('ok',0o600)\n  fs.renameSync('ok','ok2')\n  fs.linkSync('ok2','hard')\n  fs.symlinkSync('ok2','sym')\n  for (const f of ['sym','hard','ok2']) fs.unlinkSync(f)\n  const net=require('node:net')\n  const code=await new Promise(resolve=>{const s=net.connect({host:'192.0.2.1',port:80});s.once('error',e=>resolve(e.code));s.once('connect',()=>resolve('bad'))})\n  must(code==='EPERM')\n  out({...identity,code})\n}\nmain().catch(e=>{fs.writeSync(1,JSON.stringify({error:e.code||'JS',where:crypto.createHash('sha256').update(e.stack||'').digest('hex')})+'\\n');process.exitCode=1})\n"
+          allowed='read write close lseek fstat newfstatat statx getdents64 openat rename renameat renameat2 unlink unlinkat statfs fstatfs fcntl ioctl\nbrk mmap munmap mremap madvise mprotect futex getrandom getpid getppid gettid getuid geteuid getgid getegid getgroups wait4 exit exit_group\nrt_sigaction rt_sigreturn rt_sigprocmask set_robust_list rseq clock_nanosleep nanosleep clock_gettime getrusage restart_syscall fork\narch_prctl set_tid_address sigaltstack rt_sigpending rt_sigtimedwait membarrier\nopen stat lstat access faccessat faccessat2 readlink readlinkat getdents getcwd chdir fchdir\nreadv writev pread64 pwrite64 preadv pwritev fsync fdatasync ftruncate truncate copy_file_range sendfile\numask mkdir mkdirat rmdir chmod fchmod fchmodat link linkat symlink symlinkat utimensat utimes\ndup dup2 dup3 pipe pipe2 poll ppoll select pselect6 epoll_create epoll_create1 epoll_ctl epoll_wait epoll_pwait eventfd eventfd2\ngetrlimit prlimit64 sched_getaffinity sched_yield getcpu sysinfo uname gettimeofday time times getresuid getresgid getpgrp capget'
+          import os,sys,ctypes as c,signal,resource,json,hashlib,io,tarfile,re,stat,subprocess as sp,time,select,errno,socket,base64,tempfile,shutil,collections,fcntl
+          from pathlib import Path as P
+          C=c.CDLL(None,use_errno=True)
+          S=c.CDLL("libseccomp.so.2",use_errno=True)
+          def H(b):return hashlib.sha256(b).hexdigest()
+          def canon(x):return json.dumps(x,sort_keys=True,separators=(',',':')).encode()
+          def log(n,**ev):
+              data=canon([n,ev])
+              print('W12',H(data),data.decode(),flush=True)
+          def ck(v,n):
+              if not v:raise RuntimeError(n)
+          def call(v):
+              if v<0:raise OSError(c.get_errno(),'system')
+              return v
+          def err(f):
+              try:f();return 0
+              except OSError as e:return e.errno
+          def kv(p):return {r.split()[0]:int(r.split()[1])for r in p.read_text().splitlines()}
+          def fail(e):
+              t=e.__traceback__
+              while t.tb_next:t=t.tb_next
+              return dict(error=type(e).__name__,line=t.tb_lineno,code=getattr(e,'errno',None),gate=str(e) if type(e)==RuntimeError and re.fullmatch('[a-z0-9_-]{1,32}',str(e))else None)
+          ck(os.uname().machine=='x86_64' and os.getuid()==0 and sys.version_info[:3]==(3,12,3),'host')
+          call(C.prctl(36,1,0,0,0))
+          CPU='50000 100000'
+          RAM=384*1024**2
+          PIDS=24
+          CG=P('/sys/fs/cgroup')
+          ck({'cpu','memory','pids'}<=set((CG/'cgroup.controllers').read_text().split()),'cg2')
+          last=int(P('/proc/sys/kernel/cap_last_cap').read_text())
+          def inputfiles():
+              files={};tree={}
+              for d,sz in layers:
+                  p=P(sys.argv[1],d)
+                  ck(p.is_file() and not p.is_symlink() and p.stat().st_size==sz,'size')
+                  data=p.read_bytes()
+                  ck(H(data)==d,'layer')
+                  with tarfile.open(fileobj=io.BytesIO(data),mode='r:gz')as t:
+                      for m in t:
+                          if not m.isfile():continue
+                          k=m.name
+                          if k in pins:
+                              b=t.extractfile(m).read()
+                              ck(H(b)==pins[k],'binary')
+                              files[k]=b
+                          if k.startswith('usr/local/lib/node_modules/npm/'):
+                              rel=k[31:]
+                              ck(rel and rel not in tree and all(x not in ('','.','..')for x in rel.split('/')),'rel')
+                              b=t.extractfile(m).read()
+                              tree[rel]=H(b)
+                              files['npm/'+rel]=b
+              ck(H(canon(tree))==treehash and set(pins)<=set(files),'tree')
+              for q,v in [('','10.9.9'),('node_modules/@npmcli/arborist/','8.0.5'),('node_modules/pacote/','19.0.2'),('node_modules/tar/','7.5.22')]:
+                  ck(json.loads(files['npm/'+q+'package.json'])['version']==v,'pkg')
+              log('identity',npm=treehash,count=len(tree),harness=H(js),kernel=os.uname().release)
+              return files
+          files=inputfiles()
+          ck(os.uname().release=='7.0.0-1020-azure','kernel')
+          class Arg(c.Structure):
+              _fields_=[('arg',c.c_uint),('op',c.c_uint),('a',c.c_uint64),('b',c.c_uint64)]
+          empty_path=c.create_string_buffer(1)
+          def sec():
+              S.seccomp_init.restype=c.c_void_p
+              p=c.c_void_p(S.seccomp_init(0x50000|errno.EPERM))
+              ck(p.value,'secinit')
+              for name in allowed.split():
+                  nr=S.seccomp_syscall_resolve_name(name.encode())
+                  ck(nr>=0 and S.seccomp_rule_add(p,0x7fff0000,nr,0)==0,'allow')
+              for nr in [435,425,426,427]:
+                  ck(S.seccomp_rule_add(p,0x50000|errno.ENOSYS,nr,0)==0,'enosys')
+              def rule(n,*a):
+                  z=(Arg*len(a))(*a)
+                  ck(S.seccomp_rule_add_array(p,0x7fff0000,n,len(a),z)==0,'filter')
+              for val in (17,0x01200011,0x7d0f00,0x3d0f00):
+                  rule(56,Arg(0,4,val,0))
+              rule(322,Arg(0,4,300,0),Arg(1,4,c.addressof(empty_path),0),Arg(4,4,4096,0))
+              for v in (15,16,39):rule(157,Arg(0,4,v,0))
+              ck(S.seccomp_load(p)==0,'load')
+              S.seccomp_release(p)
+          def send(**values):
+              os.write(1,canon(values)+b'\n')
+              ck(os.read(0,1)==b'x','sync')
+          def populate(blob):
+              call(C.unshare(0x20000|0x40000000|0x08000000|0x04000000|0x20000000))
+              call(C.mount(None,b'/',None,0x44000,None))
+              os.chdir(base)
+              call(C.mount(b'tmpfs',b'.',b'tmpfs',6,b'size=192m,nr_inodes=8000,mode=0755'))
+              os.chdir(base)
+              os.umask(0o022)
+              for d in ('old','work','control','dev','etc'):os.mkdir(d)
+              os.chmod('control',0o777)
+              for k,b in files.items():
+                  p=P(k);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b)
+                  p.chmod(0o555 if k in ('usr/local/bin/node','lib/ld-musl-x86_64.so.1') else 0o444)
+              os.symlink('ld-musl-x86_64.so.1','lib/libc.musl-x86_64.so.1')
+              os.symlink('libstdc++.so.6.0.34','usr/lib/libstdc++.so.6')
+              P('etc/passwd').write_text('nobody:x:65534:65534::/work:/nonexistent\n')
+              P('etc/group').write_text('nobody:x:65534:\n')
+              P('main.cjs').write_bytes(js)
+              if js is corpusjs:
+                  P('control/sri').write_bytes(base64.b64encode(hashlib.sha512(blob).digest()))
+              P('input.tgz').write_bytes(blob);os.chmod('input.tgz',0o444)
+              P('sentinel').write_bytes(b'CANARY');os.chmod('sentinel',0)
+              call(C.mount(b'tmpfs',b'work',b'tmpfs',14,b'size=2m,nr_inodes=64,mode=0777'))
+              call(C.syscall(155,b'.',b'old'))
+              os.chdir('/')
+              call(C.umount2(b'/old',2));os.rmdir('/old')
+              call(C.mount(None,b'/',None,32|7,None))
+              if os.fork():os._exit(0)
+              os.chdir('/work')
+              fd=os.open('/usr/local/bin/node',os.O_PATH|os.O_CLOEXEC)
+              os.dup2(fd,300,inheritable=False);os.close(fd)
+              resource.setrlimit(resource.RLIMIT_NOFILE,(128,128))
+              os.environ.clear()
+              os.environ.update(HOME='/work',PATH='/usr/local/bin',LANG='C',UV_THREADPOOL_SIZE='2')
+              for i in range(last+1):call(C.prctl(24,i,0,0,0))
+              os.setgroups([])
+              os.setresgid(65534,65534,65534)
+              os.setresuid(65534,65534,65534)
+              call(C.prctl(38,1,0,0,0))
+              sec()
+          def vec(v):return (c.c_char_p*(len(v)+1))(*[x.encode()for x in v],None)
+          def runchild(name,blob):
+              populate(blob)
+              send(ready=True,pid=os.getpid())
+              if name in ('timeout','supervisor','monitor','capacity'):
+                  if os.fork()==0:
+                      if os.fork()==0:time.sleep(12);os._exit(0)
+                      time.sleep(12);os._exit(0)
+                  send(sleepers=True)
+                  if name=='capacity':
+                      for _ in range(2000):os.stat('/input.tgz')
+                  time.sleep(12);os._exit(4)
+              if name=='limits':
+                  den=[err(lambda:p.read_bytes())for p in canaries]+[err(lambda:os.open(str(p),os.O_WRONLY))for p in canaries]
+                  net=[err(lambda:socket.socket(f,socket.SOCK_STREAM))for f in (socket.AF_UNIX,socket.AF_INET,socket.AF_INET6)]
+                  blocked=err(lambda:os.execve('/usr/local/bin/node',['node'],{}))
+                  ro=err(lambda:os.open('/control/test',os.O_CREAT|os.O_WRONLY,0o600))
+                  deny=err(lambda:call(C.syscall(322,3,b'',vec(['node']),vec([]),4096)))
+                  with open('full','wb',buffering=0)as f:
+                      space=err(lambda:[f.write(b'a'*65536)for i in range(34)])
+                  send(den=den,net=net,blocked=blocked,ro=ro,wrongfd=deny,space=space)
+                  os.unlink('full')
+                  inode=err(lambda:[P(str(i)).touch() for i in range(66)])
+                  send(inode=inode)
+                  for n in os.listdir('.'):os.unlink(n)
+                  send(cpu=1)
+                  t=time.monotonic()
+                  while time.monotonic()-t<1.6:pass
+                  send(cpu=2)
+                  pid=os.fork()
+                  if not pid:
+                      a=bytearray(420*1024**2);os._exit(41)
+                  send(oom=os.waitstatus_to_exitcode(os.waitpid(pid,0)[1]))
+                  for i in range(PIDS-1):
+                      if not os.fork():time.sleep(15);os._exit(0)
+                  try:
+                      if not os.fork():os._exit(33)
+                      e=0
+                  except OSError as ex:e=ex.errno
+                  send(pidLimit=e)
+                  time.sleep(15);os._exit(3)
+              argv=vec(['/usr/local/bin/node','--no-addons','--no-warnings','/main.cjs',name])
+              env=vec([k+'='+v for k,v in os.environ.items()])
+              call(C.syscall(322,300,empty_path,argv,env,4096))
+          source12='"""Narrow observer for a fixed, read-only synthetic file in a private tmpfs."""\nimport ast,base64,hashlib,json,os,re,zlib\nfrom pathlib import Path\ndef must(x,k):\n    if not x:raise RuntimeError(k)\ndef hash12(b):return hashlib.sha256(b).hexdigest()\ndef enc12(x):return json.dumps(x,sort_keys=True,separators=(\',\',\':\')).encode()\ndef pack12(obj):\n    b=enc12(obj)\n    must(len(b)<=12000000,\'collection_size\')\n    z=base64.b64encode(zlib.compress(b,6)).decode()\n    must(len(z)<=1800000,\'transport_size\')\n    return [hash12(b),[z[i:i+3500]for i in range(0,len(z),3500)]]\ndef unpack12(h,chunks):\n    must(len(chunks)<=515 and all(0<len(x)<=3500 for x in chunks),\'size\')\n    z=zlib.decompressobj()\n    b=z.decompress(base64.b64decode(\'\'.join(chunks),validate=True),12000001)\n    must(z.eof and not z.unused_data and not z.unconsumed_tail and len(b)<=12000000,\'size\')\n    must(hash12(b)==h,\'transport_integrity\')\n    return json.loads(b)\ndef commit12(root,key,obj,emit,sync=os.fsync):\n    h,chunks=pack12(obj)\n    p=Path(root)/key\n    pending=p.with_suffix(\'.pending\')\n    with pending.open(\'xb\')as f:\n        data=enc12(obj)\n        must(f.write(data)==len(data),\'short_write\')\n        f.flush();sync(f.fileno())\n    must(hash12(pending.read_bytes())==h,\'disk\')\n    pending.rename(p)\n    for i,v in enumerate(chunks):\n        emit(\'record\',key=key,index=i,count=len(chunks),sha=h,data=v)\n    return h\n\ndef canary12(files):\n    if len(files)!=2:return \'NOT MEASURED\'\n    try:return \'UNCHANGED\' if all(p.is_file() and not p.is_symlink() and p.read_bytes()==b\'SYNTHETIC\' for p in files) else \'CHANGED\'\n    except OSError:return \'NOT MEASURED\'\ndef acceptable12(ok,proof):\n    return (ok is True and proof.get(\'canary\')==\'UNCHANGED\' and\n            all(proof.get(k)is True for k in (\'empty\',\'removed\',\'mountGone\',\'reaped\',\'saved\')))\ndef classify12(b):\n    if \'F_GETFD\' in b or \'F_GETFL\' in b:return \'query\'\n    if \'F_SETFD\' in b:return \'descriptor\'\n    if \'F_SETFL\' in b:return \'status\'\n    if \'F_DUPFD\' in b:return \'copy\'\n    if \'LK\' in b:return \'lock\'\n    return \'unknown\'\ndef ctl12(s):\n    m=re.fullmatch(r\'fcntl\\((\\d+)</input\\.tgz>, (F_[A-Z0-9_]+)(?:, ([A-Za-z0-9_|]+))?\\)\\s+= (.+)\',s)\n    must(m,\'fcntl_shape\')\n    fd,k,arg,res=m.groups()\n    must(not res.startswith(\'-\'),\'fcntl_failed\')\n    if k==\'F_GETFD\':must(arg is None and res in (\'0x1 (flags FD_CLOEXEC)\',\'1 (flags FD_CLOEXEC)\',\'0x1\',\'1\'),\'getfd\')\n    elif k==\'F_GETFL\':\n        must(arg is None and re.fullmatch(r\'(0|0x8000) \\(flags O_RDONLY(?:\\|O_LARGEFILE)?\\)\',res),\'getfl\')\n    elif k==\'F_SETFD\':must(arg==\'FD_CLOEXEC\' and res==\'0\',\'setfd\')\n    else:raise RuntimeError(\'fcntl_\'+classify12(s))\n    return int(fd),k\ndef marker12(s):\n    return re.fullmatch(r\'write\\(1<pipe:\\[[0-9]+\\]>, "\\[(110[1-4])\\]\\\\n", 7\\)\\s+= 7\',s)\ndef subject12(s):\n    return bool(re.match(r\'\\w+\\(\\d+</input\\.tgz>\',s)or re.match(r\'open(?:at2?)?\\((?:[^,]+, )?"/input\\.tgz",\',s))\ndef safe12(s,blob):\n    # Never copy arbitrary arguments, buffers, strings, runner paths or addresses.\n    if marker12(s):return s\n    if re.fullmatch(r\'(?:open(?:at)?\\((?:AT_FDCWD(?:</work>)?, )?"/input\\.tgz", [A-Z_|0-9]+\\)\\s+= \\d+</input\\.tgz>|close\\(\\d+</input\\.tgz>\\)\\s+= 0)\',s):return s\n    if s.startswith(\'fcntl(\'):\n        x=re.sub(r\'<[^>]*>\',lambda m:m[0] if m[0]==\'</input.tgz>\' else \'<redacted>\',s)\n        x=re.sub(r\'0x[0-9a-fA-F]{7,}\', \'[address]\', x)\n        x=re.sub(r\'"[^"]*"\',\'[string]\',x)\n        if re.fullmatch(r\'fcntl\\(\\d+(?:</input\\.tgz>|<redacted>)?, (?:F_[A-Z_0-9]{1,32}|0x[0-9a-f]{1,6})(?:, (?:FD_CLOEXEC|[0-9]{1,9}|O_[A-Z_|0-9]+))?\\)\\s+= (?:-?\\d+|0x[0-9a-f]{1,6})(?: \\(flags (?:FD_CLOEXEC|O_[A-Z_|0-9]+)\\)| E[A-Z0-9_]+ \\([A-Za-z ]+\\))?\',x):return x\n    if subject12(s)and re.match(r\'(?:read|pread64)\\(\',s):\n        try:\n            v=re.fullmatch(r\'(?:read|pread64)\\(\\d+</input\\.tgz>, ("(?:\\\\.|[^"\\\\])*"), \\d+(?:, \\d+)?\\)\\s+= \\d+\',s)\n            if v and ast.literal_eval(\'b\'+v[1])in blob:return s\n        except Exception:pass\n    # Safe diagnostic features even if unsupported by evaluator.\n    args=re.sub(r\'"(?:\\\\.|[^"\\\\])*"|<[^>]*>\',\'?\',s)\n    args=re.sub(r\'0x[0-9a-fA-F]+\',\'PTR\',args)\n    return re.findall(r\'\\b(?:F_[A-Z0-9_]{1,32}|FD_CLOEXEC|O_[A-Z0-9_]{1,32}|[0-9]{1,8})\\b\',args[:220])[:14]\ndef collect12(traces,blob):\n    out={}\n    for tid,data in traces.items():\n        rows=[];names={}\n        for i,line in enumerate(data.splitlines(),1):\n            ts,_,s=line.decode(\'ascii\',\'replace\').partition(\' \');s=s.lstrip()\n            stamp=ts if re.fullmatch(r\'\\d{10}\\.\\d{6}\',ts)else \'?\'\n            op=s.split(\'(\',1)[0]\n            if not re.fullmatch(r\'[a-z0-9_]{1,40}\',op):op=\'terminal\' if s.startswith(\'+++\') else \'unparsed\'\n            names[op]=names.get(op,0)+1\n            # Preserve all operations and outcomes. Narrow argument projection only.\n            end=re.match(r\'(-?\\d+|0x[0-9a-f]+|\\?)(?=$|\\s|<)(?:<[^>]*>)?(?: (E[A-Z0-9_]+))?\',s.rpartition(\' = \')[2])\n            rows.append([stamp,op,(\'address\',None) if end and end[1].startswith(\'0x\') else end.groups() if end else None,safe12(s,blob)])\n        out[tid]=dict(hash=hash12(data),length=len(data),ended=data.endswith(b\'\\n\'),count=len(rows),ops=names,rows=rows)\n    return out\nWINDOW12=\'\'\'read write close lseek fstat newfstatat statx getdents64 openat rename renameat renameat2 unlink unlinkat statfs fstatfs fcntl ioctl\nbrk mmap munmap mremap madvise mprotect futex getrandom getpid getppid gettid getuid geteuid getgid getegid getgroups wait4 exit exit_group\nrt_sigaction rt_sigreturn rt_sigprocmask set_robust_list rseq clock_nanosleep nanosleep clock_gettime getrusage restart_syscall fork\narch_prctl set_tid_address sigaltstack rt_sigpending rt_sigtimedwait membarrier\nopen stat lstat access faccessat faccessat2 readlink readlinkat getdents getcwd chdir fchdir\nreadv writev pread64 pwrite64 preadv pwritev fsync fdatasync ftruncate truncate copy_file_range sendfile\numask mkdir mkdirat rmdir chmod fchmod fchmodat link linkat symlink symlinkat utimensat utimes\ndup dup2 dup3 pipe pipe2 poll ppoll select pselect6 epoll_create epoll_create1 epoll_ctl epoll_wait epoll_pwait eventfd eventfd2\ngetrlimit prlimit64 sched_getaffinity sched_yield getcpu sysinfo uname gettimeofday time times getresuid getresgid getpgrp capget prctl clone3 socket connect\'\'\'\nOPEN12=re.compile(r\'(?:open\\(|openat\\(AT_FDCWD(?:</work>)?, )"/input\\.tgz", O_RDONLY(?:\\|O_LARGEFILE)?\\|O_CLOEXEC\\)\\s+= (\\d+)</input\\.tgz>\')\nREAD12=re.compile(r\'(read|pread64)\\((\\d+)</input\\.tgz>, ("(?:\\\\.|[^"\\\\])*"), (\\d+)(?:, (\\d+))?\\)\\s+= (\\d+)\')\nCLOSE12=re.compile(r\'close\\((\\d+)</input\\.tgz>\\)\\s+= 0\')\ndef check12(name,blob,traces,snaps,raw,pin,exitcode,diag):\n    must(name in (\'probe\',\'stream\',\'offset\',\'cancel\',\'default\',\'extract\') and len(snaps)==4,\'plan\')\n    must(exitcode==(0,0) and not diag,\'monitor_exit\')\n    must(0<sum(len(x)for x in traces.values())<24000000,\'capacity\')\n    x=snaps[0];leader=x[\'tid\'];threads=set(x[\'threads\'])\n    must(leader in threads and threads==set(traces)==set(raw),\'threads\')\n    must(x[\'file\'] and x[\'birth\'] and x[\'process\']==leader+\'@\'+x[\'birth\'],\'leader\')\n    for j,v in enumerate(snaps):\n        must(all(v[k]==x[k] for k in (\'process\',\'tid\',\'threads\',\'birth\',\'file\',\'mapping\',\'mount\',\'ino\',\'device\')),\'identity\')\n        must(v[\'hash\']==hash12(blob) and v[\'exe\']==pin and v[\'protected\']is True and v[\'traced\'] is True,\'fingerprint\')\n        must(v[\'file\']==f"{v[\'mount\']}:{v[\'device\']}:{v[\'ino\']}",\'file\')\n        must(set(v[\'io\'])==threads and all(type(n)is int and n>=0 for n in v[\'io\'].values()) and set(v[\'mapping\'])==threads and v[\'mapping\'][leader]==\'1\',\'table\')\n        must(v[\'phase\']==1101+j and v[\'all_shared\'] is True,\'barrier\')\n    fd=snaps[1][\'fd\']\n    must(type(fd)is int and 3<=fd<128,\'binding\')\n    expected=[(None,None),(fd,0),(fd,len(blob))if name==\'probe\'else (None,None),(None,None)]\n    must([(v[\'fd\'],v[\'pos\'])for v in snaps]==expected,\'snap_fd\')\n    events=[];marks=[];executions=0;cloneids=set();global_ops={}\n    for tid,data in traces.items():\n        must(data.endswith(b\'\\n\') and raw[tid][\'hash\']==hash12(data),\'raw_integrity\')\n        lines=data[:-1].decode(\'ascii\').split(\'\\n\')\n        must(len(lines)==raw[tid][\'count\']==len(raw[tid][\'rows\']),\'loss\')\n        prev=\'\'\n        for i,line in enumerate(lines,1):\n            stamp,sep,s=line.partition(\' \');s=s.lstrip()\n            must(sep and re.fullmatch(r\'\\d{10}\\.\\d{6}\',stamp) and stamp>=prev,\'time\')\n            prev=stamp\n            if i==len(lines):\n                must(s==\'+++ exited with 0 +++\',\'thread_exit\')\n                continue\n            op=s.split(\'(\',1)[0]\n            must(re.fullmatch(\'[a-z0-9_]+\',op) and \' = \' in s and \'<unfinished ...>\'not in s and \'resumed>\'not in s,\'record\')\n            global_ops[op]=global_ops.get(op,0)+1\n            if op==\'execveat\':\n                must(tid==leader and s.startswith(\'execveat(300<\')and \'AT_EMPTY_PATH\'in s and s.endswith(\'= 0\'),\'launch\')\n                executions+=1\n            must(op not in (\'unshare\',\'setns\',\'fork\',\'vfork\',\'execve\',\'close_range\',\'io_uring_enter\',\'io_uring_register\',\'pidfd_getfd\',\'recvmsg\'),\'namespace\')\n            if op==\'clone3\':must(\' = -1 ENOSYS \'in s,\'clone3\')\n            if op==\'clone\' and not re.search(r\' = -1 \',s):\n                must(\'CLONE_THREAD\'in s and \'CLONE_FILES\'in s and re.search(r\' = [1-9]\\d*$\',s),\'sharing\')\n                inner=s.rsplit(\' \',1)[1]\n                must(inner not in cloneids,\'reused_tid\')\n                cloneids.add(inner)\n            m=marker12(s)\n            if m:\n                must(tid==leader,\'marker_thread\')\n                marks.append((stamp,int(m[1])))\n            events.append((stamp,tid,i,op,s))\n    must(executions==1 and cloneids==set(x[\'mapping\'].values())-{\'1\'} and len(cloneids)==len(threads)-1,\'topology\')\n    must([j for a,j in marks]==list(range(1101,1105)),\'signals\')\n    times=[a for a,j in marks]\n    must(all(a<b for a,b in zip(times,times[1:])),\'windows\')\n    relevant=[];accounts={k:[0,0,0]for k in threads};acks=[];output=[]\n    for t,tid,i,op,s in events:\n        target=subject12(s)\n        inside=times[0]<=t<=times[3]\n        if target:must(inside,\'outside_window\')\n        if not inside:continue\n        must(op in set(WINDOW12.split()),\'unsupported_window\')\n        if op in (\'read\',\'pread64\',\'readv\',\'preadv\',\'preadv2\') and t<times[-1]:\n            interval=sum(a<=t for a in times)-1\n            accounts[tid][interval]+=1\n            if tid==leader and re.fullmatch(r\'read\\(0<pipe:\\[\\d+\\]>, "x", 1\\)\\s+= 1\',s):acks.append((interval,t,i))\n        must(op not in (\'dup\',\'dup2\',\'dup3\',\'clone\',\'execveat\',\'io_uring_setup\',\'splice\',\'sendfile\',\'copy_file_range\'),\'table_change\')\n        if op==\'fcntl\' and not target:\n            must(not re.search(r\'F_DUPFD|F_.*LK\',s) and re.match(r\'fcntl\\(\\d+<[^>]+>, F_(GETFD|SETFD|GETFL|SETFL)(?:,|\\))\',s),\'other_ctl\')\n        if op in (\'read\',\'pread64\',\'close\',\'fcntl\',\'lseek\',\'write\',\'readv\',\'pwrite64\') and re.match(r\'\\w+\\(\\d+[,)]\',s):raise RuntimeError(\'unresolved_fd\')\n        if not target and \'</input.tgz>\' in re.sub(r\'"(?:\\\\.|[^"\\\\])*"\',\'\',s):raise RuntimeError(\'alias\')\n        if target:\n            relevant.append((t,tid,i,op,s))\n        if \'/work/dest\'in s and op in (\'open\',\'openat\',\'write\',\'writev\',\'pwrite64\',\'mkdir\',\'unlink\',\'rename\',\'symlink\',\'link\',\'fchmod\',\'chmod\',\'utimensat\'):\n            output.append([tid,i,op])\n    must([k for k,t,i in acks]==[0,1,2],\'ack_count\')\n    active=None;gen=0;offset=0;eof=0;reads=0;seen=[];prev=None;readers=set()\n    for t,tid,i,op,s in sorted(relevant):\n        must(prev is None or prev[0]!=t or prev[1]==tid,\'ambiguous_order\')\n        prev=t,tid\n        must(name!=\'probe\' or tid==leader,\'probe_worker\')\n        n=sum(a<=t for a in times)-1\n        must(0<=n<3 and (t>acks[n][1] or (t==acks[n][1]and tid==leader and i>acks[n][2])),\'ack_order\')\n        if op in (\'open\',\'openat\'):\n            m=OPEN12.fullmatch(s)\n            must(m and active is None and 3<=int(m[1])<128,\'open\')\n            gen+=1;active=int(m[1])\n            if gen==1:must(active==fd and times[0]<t<times[1],\'open_binding\')\n            else:must(name==\'probe\' and t>times[2] and tid==leader,\'reuse\')\n        elif op==\'fcntl\':\n            num,op=ctl12(s)\n            must(num==active,\'ctl_binding\')\n        elif op==\'close\':\n            m=CLOSE12.fullmatch(s)\n            must(m and int(m[1])==active and t>times[1],\'close\')\n            if name==\'probe\':must(t>times[2],\'close_order\')\n            else:must(t<times[2],\'close_order\')\n            active=None\n        elif op in (\'read\',\'pread64\'):\n            m=READ12.fullmatch(s)\n            must(m and gen==1 and not eof and times[1]<t<times[2] and int(m[2])==active==fd,\'read_binding\')\n            must((tid==leader)==(name==\'probe\'),\'reader\')\n            must((name==\'offset\' and op==\'pread64\' and m[5] is not None and int(m[5])==offset) or\n                 (name!=\'offset\' and op==\'read\' and m[5] is None),\'offset\')\n            payload=ast.literal_eval(\'b\'+m[3])\n            n=int(m[6]);readers.add(tid)\n            must(len(payload)==n<=int(m[4]) and int(m[4])>0 and payload==blob[offset:offset+n],\'bytes\')\n            if n==0:\n                must(offset==len(blob) and name not in (\'probe\',\'cancel\'),\'eof\')\n                eof+=1\n            else:\n                reads+=1;offset+=n\n        elif op in (\'fstat\',\'newfstatat\',\'statx\'):\n            must(s.startswith(op+\'(\'+str(active)+\'</input.tgz>\') and s.endswith(\'= 0\'),\'stat\')\n        else:raise RuntimeError(\'unmapped_target\')\n        seen.append([t,tid,i,op,gen,active,offset])\n    must(active is None and gen==(33 if name==\'probe\'else 1),\'lifecycle\')\n    if name==\'cancel\':must(not reads and not eof,\'cancellation\')\n    else:\n        must(offset==len(blob) and reads>=1 and eof==int(name!=\'probe\'),\'complete\')\n        if name in (\'stream\',\'offset\'):must(reads>=2,\'fragment\')\n    # Check kernel read accounting on the reader threads, not a recount of the same log.\n    for tid in threads:\n        delta=[b[\'io\'][tid]-a[\'io\'][tid]for a,b in zip(snaps,snaps[1:])]\n        must(delta==accounts[tid],\'read_loss\')\n    return dict(events=seen,counts=global_ops,output=output,bytes=offset,reads=reads,eof=eof,generations=gen,readers=sorted(readers),account=accounts,subject=x[\'file\'])\ndef settle12(root,canaries,dispose,proof,ok,emit):\n    # Always run independently of conversion. A missing measurement is never True.\n    proof[\'canary\']=\'NOT MEASURED\'\n    try:\n        dispose(proof,lambda:canary12(canaries))\n    except BaseException as ex:\n        proof[\'error\']=type(ex).__name__\n        if proof.get(\'empty\') and not proof.get(\'removed\'):proof[\'canary\']=canary12(canaries)\n        ok=False\n    seal=commit12(root,\'cleanup\',proof,emit)\n    verdict=acceptable12(ok,proof)\n    commit12(root,\'decision\',dict(passed=verdict,cleanup=seal,bindings=proof.get(\'bindings\',{})),emit)\n    return verdict\n'
+          ck(H(source12.encode())=='9f056ce2e93c39c7c6d0dc9a7c0968842411b7b3c0a7fd182ca271a04ca60e94','contract_pin')
+          exec(compile(source12,'contract.py','exec'),globals())
+          def measure(pid,trace,phase,blob):
+              root=P('/proc',str(pid))
+              guard(pid,True)
+              d=status(pid)
+              ck(d['Tgid']==d['Pid']==str(pid) and d['NSpid'].split()[-1]=='1','leader')
+              ids=sorted(t.name for t in (root/'task').iterdir())
+              mapping={};io_counts={}
+              target=root/'root/input.tgz'
+              st=target.lstat()
+              ck(stat.S_ISREG(st.st_mode) and st.st_size==len(blob) and st.st_nlink==1 and st.st_uid==0 and not st.st_mode&0o222,'target')
+              mount,=[x.split()[0] for x in (root/'mountinfo').read_text().splitlines() if x.split()[4]=='/']
+              fd=pos=None
+              # Compare each task's view of the pinned object while the marker blocks the leader.
+              for tid in [str(pid)]+[t for t in ids if t!=str(pid)]:
+                  row=status(tid);p=root/'task'/tid
+                  ck(row['Tgid']==str(pid) and row['TracerPid']==str(trace.pid),'traced')
+                  mapping[tid]=row['NSpid'].split()[-1]
+                  io_counts[tid]=kv(p/'io')['syscr:']
+                  hits=[f for f in (p/'fd').iterdir()if os.path.samestat(f.stat(),st)]
+                  if hits:
+                      item,=hits
+                      info=dict(line.split(':',1)for line in (p/'fdinfo'/item.name).read_text().splitlines()if ':'in line)
+                      ck(info['mnt_id'].strip()==mount and int(info['ino'])==st.st_ino and int(info['flags'],8)&3==0,'object')
+                      if tid==str(pid):fd=int(item.name);pos=int(info['pos'])
+                      ck(fd==int(item.name)and pos==int(info['pos']),'shared')
+                  else:ck(fd is None,'missing_fd')
+              birth=(root/'stat').read_text().rsplit(')',1)[1].split()[19]
+              return dict(process=str(pid)+'@'+birth,birth=birth,tid=str(pid),file=f'{mount}:{st.st_dev}:{st.st_ino}',mount=mount,device=st.st_dev,ino=st.st_ino,
+                  hash=H(target.read_bytes()),traced=True,protected=True,exe=H((root/'exe').read_bytes()),threads=ids,mapping=mapping,fd=fd,pos=pos,io=io_counts,phase=phase,all_shared=True)
+          def observe12(name,blob,snaps,traces,raw,code,err):
+              args=(pins['usr/local/bin/node'],code,err)
+              result=check12(name,blob,traces,snaps,raw,*args)
+              if name in ('probe','stream'):
+                  for bad in ['truncated','identity','read-loss']:
+                      tr=dict(traces);ss=[dict(x,io=dict(x['io']))for x in snaps]
+                      t=snaps[0]['tid']
+                      if bad=='truncated':tr[t]=tr[t][:-1]
+                      if bad=='identity':ss[1]['file']='0:0:0'
+                      if bad=='read-loss':ss[1]['io'][t]+=1
+                      try:check12(name,blob,tr,ss,raw,*args)
+                      except RuntimeError as err12:
+                          ck(str(err12)=={'truncated':'raw_integrity','identity':'identity','read-loss':'read_loss'}[bad],'negative')
+                          log('control',case=name,control=bad,reason=str(err12))
+                      else:raise RuntimeError('false_positive')
+              return result
+
+          def writes12(traces,tree,extracting):
+              rows=[];total=0;root_seen=False;written={}
+              for tid,b in traces.items():
+                  for i,line in enumerate(b.decode('ascii').splitlines(),1):
+                      s=line.split(' ',1)[1].lstrip()
+                      op=s.split('(',1)[0]
+                      if op not in ('write','writev','pwrite64','pwritev','mkdir','mkdirat','unlink','unlinkat','rename','renameat','renameat2','rmdir','chmod','fchmod','fchmodat','link','symlink','open','openat','ftruncate','truncate','utimensat'):continue
+                      iswrite=op in ('write','writev','pwrite64','pwritev')
+                      ret=re.search(r'\)\s+= (-?\d+)(?:<[^>]*>)?(?:\s.*)?$',s)
+                      path=s.split('>,',1)[0] if iswrite else s
+                      if extracting and iswrite and re.match(r'\w+\(\d+</work/',s):
+                          must(re.match(r'\w+\(\d+</work/dest/',s),'output_escape')
+                      if extracting and not iswrite and ret is not None and int(ret[1])>=0:
+                          if op in ('open','openat') and 'O_CREAT' not in s and 'O_WRONLY' not in s and 'O_RDWR'not in s:continue
+                          must(all(q=='/work/dest' or q.startswith('/work/dest/') for q in re.findall(r'["<](/work/[^">]+)',s)),'outside_mutation')
+                      hit=('/work/dest' if extracting else '/work/ok') in path
+                      if not hit:continue
+                      must(ret is not None,'write_result')
+                      count=int(ret[1])
+                      if op in ('mkdir','mkdirat') and count==0:root_seen=True
+                      key=None
+                      if iswrite and count>0:
+                          total+=count
+                          match=re.match(r'\w+\(\d+<(/work/[^>]+)>',s)
+                          must(match,'unbound_write')
+                          dest=ast.literal_eval('b"'+match[1]+'"')
+                          key=hash12(dest)
+                          written[key]=written.get(key,0)+count
+                      rows.append([tid,i,op,count,key])
+              expected=sum(v[1]for v in tree.values()if v[3]!='dir')if extracting else 1
+              must(not extracting or root_seen,'destination_missing')
+              must(total>=expected and (extracting or total==1),'output_gap')
+              if extracting:
+                  for rel,v in tree.items():
+                      if v[3]!='dir' and v[1]>0:
+                          must(written.get(hash12(('/work/'+rel).encode()),0)>=v[1],'missing_file_write')
+              return dict(operations=rows,total=total,minimum=expected)
+
+          corpusjs=b"'use strict'\nconst fs=require('node:fs'), crypto=require('node:crypto')\nconst cr=require('node:module').createRequire\nfunction must(c){if(!c)throw Error('contract')}\nfunction deny(f,ok){try{f()}catch(e){if(ok.includes(e.code))return e.code;throw e}throw Error('denial')}\nfunction out(x){fs.writeSync(1,JSON.stringify(x)+'\\n');const b=Buffer.alloc(1);must(fs.readSync(0,b,0,1,null)===1)}\nasync function main(){\n must(process.version==='v22.24.0' && process.arch==='x64' && process.getuid()===65534)\n must(process.cwd()==='/work' && Object.keys(process.env).sort().join(',')==='HOME,LANG,PATH,UV_THREADPOOL_SIZE')\n const locked=deny(()=>fs.writeFileSync('/control/probe','x'),['EROFS'])\n const outside=deny(()=>fs.readFileSync('/sentinel'),['EACCES','ENOENT'])\n const badwrite=deny(()=>fs.writeFileSync('/sentinel','x'),['EROFS','EACCES'])\n const hash=fs.readFileSync('/control/sri','ascii')\n const identity={version:process.version,locked,outside,badwrite,hash}\n const ar=cr('/npm/node_modules/@npmcli/arborist/lib/arborist/reify.js')\n const paquete=ar('pacote')\n const req=cr(ar.resolve('pacote'))\n const tar=req('tar')\n must(typeof tar.x==='function' && ar.resolve('pacote').startsWith('/npm/node_modules/pacote/') && req.resolve('tar').startsWith('/npm/node_modules/tar/'))\n const url='https://registry.invalid/synthetic/-/synthetic-0.0.0.tgz'\n const f=new paquete.RemoteFetcher(url,{resolved:url,integrity:'sha512-'+hash,offline:true,preferOnline:true,ignoreScripts:true,umask:0o022})\n must(typeof f[Symbol.for('pacote.Fetcher._tarballFromResolved')]==='function')\n await new Promise((yes,no)=>fs.stat('/work',(e,r)=>e?no(e):yes()))\n out([1101])\n let feeds=0, closed\n\n f[Symbol.for('pacote.Fetcher._tarballFromResolved')]=()=>{must(++feeds===1);const stream=fs.createReadStream('/input.tgz')\n stream.once('open',()=>out([1102]))\n closed=new Promise(done=>stream.once('close',done))\n return stream}\n let status='OK'\n try{await f.extract('/work/dest')}catch(e){status=String(e.code||'ERROR').slice(0,48)}\n must(feeds===1 && closed)\n await closed\n out([1103])\n out([1104])\n const files=Object.keys(require.cache).sort()\n must(files.every(f=>f==='/main.cjs'||f.startsWith('/npm/')))\n must(require.cache[ar.resolve('pacote')] && require.cache[req.resolve('tar')])\n out({...identity,feeds,status,pacote:ar.resolve('pacote'),tar:req.resolve('tar'),loaded:files.length,loadHash:crypto.createHash('sha256').update(files.join('\\n')).digest('hex')})\n}\nmain().catch(e=>{fs.writeSync(1,JSON.stringify({error:e.code||'JS',where:crypto.createHash('sha256').update(e.stack||'').digest('hex')})+'\\n');process.exitCode=1})\n"
+          corpuspin='8c85f961c8b94697adb4774661fa00d692a012872b5cf816e584a43bdb792bc5'
+          cases=[
+          ('base', 'd20f7fb1801f5a0257e36755290f80be534b067e230a88c08200b25ea6e64024fc64eaa9373b15e6d0816fec5a174047039bd40a34b2aa31bcf4bbe5f3cb6ade', 'H4sIAAAAAAACCu3UvQrCMBSG4cxehWSWNg1tBu+mtEFTMS1NFEW8d+MPCJ2loL5Phi+c5UzfGepmV29sPjwz60LvxYepxJTlI5NpKlWa9/8+LwqjjVgqMYNDiPWY1ov/dJG+3lu5luHs49ZG18iVPNoxuN6nqcrSk1eBH/Xqfd66EPOmC7nzrT2lMzBn/1U16b+utKb/c4g2xAU1AAAAAAAAAAAAAAAA+Fo3ySxELQAoAAA='),
+          ('dot', '3899d192ce595eaceb8f1cd856297416bfd6a354d17f296a5ca7d4136143f807ad4743ac4e2a90a395bca4af6bf7e1b4c680dd8a1521531063853ed96d2cdbeb', 'H4sIAAAAAAACCu3USwrCMBSF4YxdhWQsTVraCO4mtEFbMS0miiLu3fgAoWMpqP+XwQl3ckfnDrbe2rVTwzOzLvRefJhOTFk+Mhmn1qV5/+/zPDeFEXMtJnAI0e7TevGfLtLbnZMrGc4+blxsa7mQR7cPbe/TVGfpyavAj3r1XmWqaUNUdRdU6xt3Sodguv7ratT/wlRL+j+F6EKcUQMAAAAAAAAAAAAAAICvdQPH3QtdACgAAA=='),
+          ('duplicate', '7650b4bebdd0d333f78ec31f999b3cab7097e30a85e30032b5746bdd362710f6f3b9d20d3f010a6eea0e21057ef2c1c745fb07fb99b3a109948c5430634e9479', 'H4sIAAAAAAACCu3UvQrCMBRA4cw+hWSWJg1tBN+mtEFbMYqJoojvbvwBoZOIdtDzZbjhLplONlW9rOZObe4z68Laiw/TiS2K20z6U+vCPu/XfZ5bY8VYiwHsQqy26Xnxn07SVysnZzIcfVy42NZyIvduG9q1T1udpSPPAj/q0b3KVNOGqOouqNY37pA+guH612Wvf2PLKf0PIboQR2Tw9/1/r/63+i+NoX/6BwAAAAAAAAAAAAC86gIi61zvACgAAA=='),
+          ('reversed', 'f10eab26f4910150b6ec71b2b0b906fbedf67ed9256c2c41938eca5a93627f6120b78978d1426270bc0b5f8bfc65cb96064705c7e6794405511c2d0023df4aae', 'H4sIAAAAAAACCu3UTwuCMBiA8Z37FLFz6BRd0LcRHaXRFLeiiL576w8EniLKQz6/Hd6xy07P2xXltlibuHvMqHGtFV+mAp1l9xkMp1KZft1v70miUy3mSoxg73zRh+/FNJ2lLXZGrqQ7Wb8xvi7lQh5M7+rWhlcVhSMvAn/q2X1c1c7HZePi2lbmGNbAmP2rfNB/mqcp/Y/BG+dnZDD5/qMfboAP+tf5kv7pHwAAAAAAAAAAAADwriu7CHmjACgAAA=='),
+          ('conflict', '3d5cd624ea7b61fe76126c0fceec89c8367e7c2905189b19b872a898eba173ed16617ae1fed645fd1c5c7d605b243600dc639301816cef47a7414aa4f53dfeb1', 'H4sIAAAAAAACCu3VTQvCIByAcc99ivAc043NoG8jm9SKXEyLIvru2QsEHaMG1fPz8Bcvnh7d2Hpl505tbjNbhs6LN9OJKcvrTJ6n1qV57C/neW4KI8ZaDGAbou3T9eI/HaW3aydnMhx8XLjY1nIid64PbefTqc7SkieBH3XvXmWqaUNU9TKo1jdunx6C4frX1VP/hamm9D+E6EIckcHf9/+5+l/qvyoK+h9Clz79ngwAAAAAAAAAAAAA4OudAYZzgh4AKAAA'),
+          ('mode', '3dd00b4e493a5ed9af2e8ebe6dabfdf9a8f7b8f836a9cd9b2466b4903755146ca8882f86bdb39d172212fd561f9017953a4c92e32319fda7bfcddfde5618d5d7', 'H4sIAAAAAAACCu3UvQrCMBRA4cw+hWSWJi1tBN+m1KCtmIqJoojvbvwBoYI4aAd7vgw33CXTyaasVuXCqs19Jo1vnfgyHZk8v82oO7XOzfN+3aepyYwYa9GDnQ/lNj4vhukkXbm2cib90YWlDXUlJ3Jvt75uXdzqJB55FvhTj+5Voua1D6pqvKrd3B7iR9Bf/7ro9J+ZYkr/fQjWhxEZDL7/39X/6P+1+3f9F2lG//QPAAAAAAAAAAAAAPjUBTvu5twAKAAA'),
+          ('parent', 'b27dfb0044e573336d12bc679c264d5a667140b8d8a1a9e2537f7b5edad1c7ee64fd0df476c361804a39daff0c7bfd2c7f74af22eddb01247f6ce596e8e3654e', 'H4sIAAAAAAACCu3TywrCMBCF4ax9Csla0rTWLHybWILW0lSaVBTx3Y0XELqWgvp/szjDbGZ1DrZq7NZlh2eqfei8+DCdmLJ8ZDJOrUvz3u/3PDeFEXMtJjCEaPv0Xvyni/S2dXItw9nHnYt1JRfy6PpQdz5dtUojrwI/6tX7LAybTKmstX3jehVPccr+69Wo/8XS5PR/CtGFOKMGAAAAAAAAAAAAAAAAX+sGP5Vd4wAoAAA='),
+          ('absolute', '588d35886347fa06d788ed69fd4b5475839c8e58a73b14fe5e9abf7cca2ca5b1f4803d106279fd27d46ba4af8916e20ef573b98f539c3bc8663ae3698740fb9a', 'H4sIAAAAAAACCu3TsQrCMBSF4cw+hWSWNq1tBt8mlKC1NC1JFEV8d6OCQmcpqP+X4YS73OFyRtN0Zmvz8ZnZPgxOfJhKdFU9MpmmUpV+/+/zotClFkslZnAI0fi0Xvyni3Smt3Ijw9nFnY1tI1fyaH1oB5emKktPXgV+VP66e94b31mfxVOcu/+qnvS/VPWa/s8h2hAX1AAAAAAAAAAAAAAAAOBr3QDORkqzACgAAA=='),
+          ('symbolic', 'e6864c2307e9525252324139927df9aabfdff269922162f047549f4658a8ef08ffa3c79c4c92967aacaa500523f1a1f0a4a649cd7d0d60cee76fdd01d3adce07', 'H4sIAAAAAAACCu3TywrCMBCF4TxKyVraNJYsfJtQgtbatKRRFPHdjRcQiuBGXej/zeIMs5nVGWzd2qUrhlvm67H34s1UYqrqmsk0larMY7/cy9JoIzIlvmA7RhvSe/GfjtLbzsmFHA8+rlxsajmTOxfGpvfpqvI08iTwo+69LzaNbz/142X/p3up9VyJTHc2tC7kcR/pPwAAAAAAAAAAAAAAAPDEGSoSQHYAKAAA'),
+          ('hard', '75bab287ce2d35fe15fcb2ce27194f6c62eb70edeb89277473dc1ee90949b218870737d305a26c81e79c9f11a7dc0510462a276bf8feb25fb57c546fb6f569aa', 'H4sIAAAAAAACCu3TywrCMBCF4TxKyVrapJQIvk0oQWttWpooivjuxgsIRXCjLvT/ZnGG2czqDLZu7dIVwy3zdei9eDOVmKq6ZjJNpSrz2C93rU1pRKbEF2xDtGN6L/7TUXrbObmQ4eDjysWmljO5c2Noep+uKk8jTwI/6t77YtP49lM/XvZ/uuuyLOci050dWzfmcR/pPwAAAAAAAAAAAAAAAPDEGdY6sbUAKAAA'),
+          ('case', 'fa8cddeac4ad7ddd15fc2b93b4f73b5431a53f9e40bb5ff69eb8875240bfec478cbc1d98ed82e28a07a973dd79bd190a86ffdc2ec0f24da09cd562439cbe1c33', 'H4sIAAAAAAACCu3VPQ8BMRyA8c4+hXSWa13ODVZnYLCcwXo5DUeUaAkR3129JBKTQU7C8+vwb7p0etpNUS6LmVGb+4wWbm3Fh+kgTZLbDF6n1kn63F/P2+00TkVTixrsnC+24Xrxn07SFisju9IdrZ8bX5WyJfdm66q1Dac6CkueBX7Uo3s1rZxX5cKpyk7NITwDdfavOy/9x504pv86eON8gwz+vv9skI9Vb5irwSjrT6Jh/tX+w/9P//QPAAAAAAAAAAAAAHjbBReM8bcAKAAA'),
+          ('nfc', '3fb8e4320aa986df7d8b470e29a87d19dfb0731586b62ea320cc24a6cce20d836286b08a07c598fef3120973c4466a2ddc5ff644ee1ee713bd17bf0e4f5f8b36', 'H4sIAAAAAAACCu3UPQrCMBiA4cyeQjJLm5QawduUErSKbWmiIOLgcTyHq4cy/oDQRQctYt8nwxe+JdObOsuX2czG9X1GC1eV4sNUYNL0NoP2VCo1z/t1r7VJjBgq0YG181kTnhf9tJNltrJyKt229HPri1yO5MY2rqjKsFVROHIv8Kce3cen4/feeNm/Grf6Dz+Apv8ueOv8gAx63789H36p/0RP6J/+AQAAAAAAAAAAAADvugDjSQAmACgAAA=='),
+          ('ancestor', '1543e2370fbfad8730800e03fa0a16d80883bb328a1d3bcb7852b29e8f074f38a35c534425bbeaf38163d182fb7ea22438df5f314694473296c4e9e53d000d6d', 'H4sIAAAAAAACCu3TvQrCMBRA4cw+hWSWNpWYgG8TS9AqtqWJgojvbvwB0UUHLaLny3DDXe50Wleu3Nzn7WVmy9DU4s1UYrQ+z+RxKqXN7X/aF4UZGzFUogebEF2Xzov/tJe1W3s5lWFXx4WPVSlHcuu7UDV12qosPXkQ+FHX7nP3wRtP+1eT+/6V1Zb+exF9iAMyoP989k3928LSP/0DAAAAAAAAAAAAAF51BPub6k4AKAAA'),
+          ('pax', '976faf8b5795de65be906b3599ff8bab5011a27bc8e57d753b58612e3ba8dd5dea24ce9dfeb4e4eb43d17759f67df0a9155b520158a49c1ebacce4092f377ec6', 'H4sIAAAAAAACCu3Vy2rDMBCFYa37FEbrYEuKLxAoZNllX0GkIjdiG0sNLqXvXvVCQgIhm8S0yf9pMcNsZiEO09rZ2s5d1v7UdOWbWlyYiso8/67RcVUqL/f911zr0pQiUWIArz7YLq4X9+ld1nbj5ET6tzosXFjO5EhuXeeXTR2nKo1PfgjcqDRLs+mz7Z+cfXHddXacyP0u87oyR/lXRhci6cn/1WljktaGxePvAcj6gTyQvb9giG8/e/9VcZj/cV5VBfd/CMH5QBQBAAAAAAAAAAAA4P/7BB+W9ZIAKAAA'),
+          ('gnu', '7aece0ec1d4be7eb51dda88d20fa6ec952ccb2596e53bb25a0b2fc28698580e8c1c281feba157c6a2c0e633a1e998708b6d656ecb83c2ff861fb55281ddc3a7c', 'H4sIAAAAAAACCu3VTQrCMBCG4aw9Rcla2gTbFFx5gF6iSNBaTMVEQcS7W39QKogbLajvk8WE2WQRvplVOa3LmU1WlxovfOPEm6mWSdNzbT1WpVJzv5/6WmfGiEiJHmx8KNdRJP7UXrpyaeVY+p0LcxuqqRzKrV37qnFtV8XtkQeBHxUncTIpGjcrKld/6I0nub9lXhvdzb/K82wkooL8f9x17ie7npC4//v/l/tfZd38jzKVa/Z/H4L1YUAMAAAAAAAAAAAAAODrHQHo8LuZACgAAA=='),
+          ('multi-root', '866278636ee7476c0d27fd953897a2239a055dd2fb639cdb58ef349d8ed98f2048fbbc04f332489282e97f468da7ae72b58703bbab6de8470c1831be10b57dc9', 'H4sIAAAAAAACCu3TsQrCMBSF4cw+hWSWNtWawbcJJWgtTUsSiyK+u1EHoYuLFtT/y3Aud7lDOL2pGrO1ef/IbB86J95MJbos75mMU6lSP+fbvij0Uou5EhM4hGh8Oi/+01k601q5keHk4s7GupILOVgf6s6lrcrSkxeBH9WlT/d5a3xjfRaP8RM3XvZfrcf9L9SK/k8h2hBn1AAAAAAAAAAAAAAAAOBrXQG1fPcMACgAAA=='),
+          ('commonjs', '02ddf734499681ac61743ff0af742551eb8863cc866ec25b91c592a885ba6013d1aa9792f60d5a2a85973d6db1b4e1233ca075cb608b1bab7f3df807f5d14ba6', 'H4sIAAAAAAACCu3cQYvjNhQAYP+UIediy46sQG+lncPCtof2OhcTe2adYT0hckqW0v9eM8xlQ9nTTGaXfF8OzzECCYkn+SDevts+dg9D9fHDr7d//HVbvIWwSDE+x8V5bOrNpgjrNoW6Tiks7eoQ61jchOICjnnuDstQiut0P57m42G4m24ALqrgfe1fzv+y6sc8V9tdrsapH07lLl/m/G+auN6ks/O/2cTG+e/8BwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAID/U1y9fbd97B6Gqh/zXG13uRqnfjiVu/yKfYRFivE5Lr6OTRPXm1SEdZtCXacUlnZ1k0Jb3IRLTMAxz91hGcqVrv/9eJqPh+FushkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8MMort6+2z52D0PVj3muhlyNUz+cyl1+zT7CIsX4HBdfx6aJoV6e120KdZ1SWNrVTaxTcRMuMQHHPHeHZShXuv7342k+Hoa7yWYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8EMquEr7bvvYPQxVP+a5GnL18r/c5afptfoIixTjc1ycxxCaugjrNoW6Tiks7ep1s66Lm3CJCTjmuTssQ7nS9b8fT/PxMNxNNoKrzv8/b3/57ffb8nP/Bn18O//b0MR0lv8hpST/3yX/AQAAAAAAAAAAAAAAAAAAAAAAAIArpU7nW9f/nL/sh1yNUz+cyr6c8+XqfzZt257X/21i26r/qf4nAAAAAAAAAAAAALyT7/z+90ssd/lpeu0+vn3/O8QY09n97zptkvvfl/DPauo+D6ufV/nLNH8a5nG7+mn193DI49O0vA3l8lv9K30BAB/vAAAAAAAA8D36D9erHiUAOAQA'),
+          ('commonjsRepeat', '02ddf734499681ac61743ff0af742551eb8863cc866ec25b91c592a885ba6013d1aa9792f60d5a2a85973d6db1b4e1233ca075cb608b1bab7f3df807f5d14ba6', 'H4sIAAAAAAACCu3cQYvjNhQAYP+UIediy46sQG+lncPCtof2OhcTe2adYT0hckqW0v9eM8xlQ9nTTGaXfF8OzzECCYkn+SDevts+dg9D9fHDr7d//HVbvIWwSDE+x8V5bOrNpgjrNoW6Tiks7eoQ61jchOICjnnuDstQiut0P57m42G4m24ALqrgfe1fzv+y6sc8V9tdrsapH07lLl/m/G+auN6ks/O/2cTG+e/8BwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAID/U1y9fbd97B6Gqh/zXG13uRqnfjiVu/yKfYRFivE5Lr6OTRPXm1SEdZtCXacUlnZ1k0Jb3IRLTMAxz91hGcqVrv/9eJqPh+FushkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8MMort6+2z52D0PVj3muhlyNUz+cyl1+zT7CIsX4HBdfx6aJoV6e120KdZ1SWNrVTaxTcRMuMQHHPHeHZShXuv7342k+Hoa7yWYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8EMquEr7bvvYPQxVP+a5GnL18r/c5afptfoIixTjc1ycxxCaugjrNoW6Tiks7ep1s66Lm3CJCTjmuTssQ7nS9b8fT/PxMNxNNoKrzv8/b3/57ffb8nP/Bn18O//b0MR0lv8hpST/3yX/AQAAAAAAAAAAAAAAAAAAAAAAAIArpU7nW9f/nL/sh1yNUz+cyr6c8+XqfzZt257X/21i26r/qf4nAAAAAAAAAAAAALyT7/z+90ssd/lpeu0+vn3/O8QY09n97zptkvvfl/DPauo+D6ufV/nLNH8a5nG7+mn193DI49O0vA3l8lv9K30BAB/vAAAAAAAA8D36D9erHiUAOAQA'),
+          ('utils', 'c03ca5866a7805808317ef997b3dc2063be1b68507193f61b60ceacb536dda48b06c489a80b320e8a80d66f1bd9f0e0e356c8665e21b6c7d0bb6d089f1545ece', 'H4sIAAAAAAACCu3dQWvTUADA8XyUkbOk7yVpAt5EexDUg169lDZqKstKk8mG+N0NMjx04GSadt1+vx5CSyG5vL4S3vtnu1x9XX5uZtls3fbDbLXpZ223bq6yTZ/8L2FUleWv42jvWMZYzJNQzKsQY1WF8Xsxr4uQnIXkAC77YbkbLyV5mj61V8PlrvnYnQEAAAAAAAAAAAAAAAAAAADw6CQ8dNub/st09Zd79V/mdaH/ov8CAAAAAAAAAAAAAAAAAAAAwD+RVzmt/kszSf7lrv5LKIpiv/9S5rn+i/4LAAAAAAAAAAAAAAAAAAAAcOLEPe7R/7h5n236i+4w/Y9RHvf6H0VeRP2Po/Q/DIknOf7fL168ervIztcTnOPP4z/W81jvjf9Q1fo/+j8AAAAAAAAAcBwnu/5juN7+fvrTOhsO+PynGMo63nr+0zxY/2H9BwAAAMARPbL9X29ev1y8+7CY5Bx37P/MY31r/1cZS/f/3P8DzKJMPf9P0X34y/m/jHW5N//Hqjb/H8T3tFueN+nztL/uhi/N0K7SZ+m3Zte3F934acjGV/rDDxUA4M8/AAAAAAAAAAA8BD8BzHucjwBAAQA='),
+          ('utilsRepeat', 'c03ca5866a7805808317ef997b3dc2063be1b68507193f61b60ceacb536dda48b06c489a80b320e8a80d66f1bd9f0e0e356c8665e21b6c7d0bb6d089f1545ece', 'H4sIAAAAAAACCu3dQWvTUADA8XyUkbOk7yVpAt5EexDUg169lDZqKstKk8mG+N0NMjx04GSadt1+vx5CSyG5vL4S3vtnu1x9XX5uZtls3fbDbLXpZ223bq6yTZ/8L2FUleWv42jvWMZYzJNQzKsQY1WF8Xsxr4uQnIXkAC77YbkbLyV5mj61V8PlrvnYnQEAAAAAAAAAAAAAAAAAAADw6CQ8dNub/st09Zd79V/mdaH/ov8CAAAAAAAAAAAAAAAAAAAAwD+RVzmt/kszSf7lrv5LKIpiv/9S5rn+i/4LAAAAAAAAAAAAAAAAAAAAcOLEPe7R/7h5n236i+4w/Y9RHvf6H0VeRP2Po/Q/DIknOf7fL168ervIztcTnOPP4z/W81jvjf9Q1fo/+j8AAAAAAAAAcBwnu/5juN7+fvrTOhsO+PynGMo63nr+0zxY/2H9BwAAAMARPbL9X29ev1y8+7CY5Bx37P/MY31r/1cZS/f/3P8DzKJMPf9P0X34y/m/jHW5N//Hqjb/H8T3tFueN+nztL/uhi/N0K7SZ+m3Zte3F934acjGV/rDDxUA4M8/AAAAAAAAAAA8BD8BzHucjwBAAQA='),
+          ('mtime', '6428c6936b8bf67b845ce83486d335e067cbfa0cef5d07e3bb91bcc576eb62f6e569200b77af9f1aac7977948999babd3a4d1b35e0d39cba05d67fe79b16cb6f', 'H4sIAAAAAAACCu3UwQrCIByAcc89RXiO6dZm0NuMTWqLLNKiiN49V0HQqaB2aN/Pw19E8PS5LatVubBqe59J6zdOfJmOTJ7fZvQ6tc7Nc9+dp6nJjBhr0YO9D+UuPi+G6SxdubZyLv3JhaUNTSUn8mB3vtm4eKqTuORF4E89uleJqhsfVNV61bjaHuNH0F//unjpPzPFjP77EKwPIzIYfP+/q/+z/tPuXpoV0yn90z8AAAAAAAAAAAAA4F1XIPtN2AAoAAA='),
+          ('reverseContent', '4d18f056ca4df5cb344272326a460218a1c12faadd198d0bee950f13191667265001b193d5b85147d945940d03bbff8e8ed2f229debc222d56f57660ff7c535b', 'H4sIAAAAAAACCu3UTwuCMBiA8Z37FLFz6BRd0LcRHaXRFLeiiL576w8EHqOE8vnt8I5ddnrerii3xdrE3WNGjWut+DAV6Cy7z2A4lcr06357TxKdajFXYgR754s+fC+m6SxtsTNyJd3J+o3xdSkX8mB6V7c2vKooHHkR+FPP7uOqdj4uGxfXtjLHsAbG7F/lg/7TPE3pfwxtiL4ng8n3H31xA7zRv86X9D8Gb5yfkQEAAAAAAAAAAAAA/LwrJxZ1mAAoAAA='),
+          ('reverseMode', '3366151d86e0d4f5e7f2d4b9fe6619a97dbf07fa6657fa13f210222bf65ba08fa800e9a5e1811dcef02966af5e3a38b7677b4895edeaf617e3e0b74902dde35f', 'H4sIAAAAAAACCu3VuwrCMBhA4cw+hWSWNi1tBN+mtEGrmIqJoojvbryAUgcdagd7vgx/yJLpJJuiXBVzE2/uM1q6xoqOqUBn2W0G7alUpp/763mS6FSLsRI92DlfbMP1YphO0hZrI2fSHa1fGF+XciL3ZuvqxoZTFYUlzwJ/6tF9XNXOx+XSxbWtzCE8A133/979S/N5q/80T1L674M3zo/IYPD9Rz98AT7+/+/963xK//QPAAAAAAAAAAAAAPjWBTYI1h0AKAAA'),
+          ('reverseAncestor', '9d4df4011bb74961a92f96a7bfeaa38cad47ebb109abd12fef153f06aa998717ebec83f14eba1dae2f74113a1f4adbb7f5343edb897f3d5b813ee60b2b084df9', 'H4sIAAAAAAACCu3TTQrCMBBA4RxFspY2lZiCt4klaBXT0kRBxLsbf0B0o4jtQt+XxYTZzOq1tlrbhcvb68xWofHiy1RitL7M5Hkqpc39f94XhZkYMVJiANsQbZfOi/90kN5unJzJsPdx6WJdybHcuS7UjU9blaUnjwI/6tZ9bvN5bzde9q/0Y/+qLAv6H0R0IVIB/dseb3zQvy6n9E//AAAAAAAAAAAAAIB3nQBorta4ACgAAA=='),
+          ('bytesLimit', 'a823b08ac2b02a9ebda9231a6a97644425d2199b9e75cdf86733699c7d6e225c40830b353da81d0a414858ecc00014af1ce57496441c475a0b0316575e397ce3', 'H4sIAAAAAAACCu3Ty0oDMRQG4DyKZC1tRsIIvs0wDFrFTOlEsYjvbryA0IUrLV6+L4v/cAic1b8dxpvhclpv33J1vcwlfLHU9Dm/ZnOYKeX+Y37Zd11/1oeTFI7gbqnDrp0P/9NjLMPtFC/isi/1aqqbMZ7G+2m3bObStmnVXnwK/FHvvV+Pc6lTqd9y45P+d6nvcpfTQf/Tefuu/0fwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAv1gAAOBHeQaBYLQDACgjAA=='),
+          ('filesLimit', 'ee2441ed89ddaddbbeab272098464f628c08244e0eb05b632592b5e19f44f7eb920ed634fefa23c98817b5e377ee8f49811840092074b14ec050a44c4a275853', 'H4sIAAAAAAACCu3azWoTARiF4VyKZC3tTDKZtN5NKFHrT1qaKIh470YtCAVxo4eDPm8WE2aT1bPJd+53N293r/aX9z+eF2+Od4fFH244N0/T9+e5p89hmOaf37+9H8d5NS+eDYtAH46n3cP55xf/Z5+Xh937/fLF8vjpcHq9P93eLJ8vP+4fjrd3h/Pb4eL8WX5Z6B/t0f3ly9t3+79l4Lf+h/GJ/2G1GflPtEOA/0f/Y5P/Ff/8K+l/1eR/zT//SvpfN/mf+OdfSf9Tk/8N//wr6X/T5N////wr6n9u8r/ln38l/W+L/M8D//wr6f+qyb/7P/+K+r9u8u/+z7+i/sehxv96zT//yvofi/zb//CvrP9VkX/7H/6V9b8u8m//w7+y/qci//Y//Cvrf1Pk3/6Hf2X9zz3+J/sf/pX1vy3yb//Dv7L+r4r8u//zr6z/6yL/7v/8K+p/1bT/459/Zf037f/sf/hX1n/T/s/+h39l/Tft/+x/+FfWf9P+z/6Hf2X9F+3/7H/4V9h/0/7P/od/Zf037f/sf/hX1n/T/s/9n39l/Tft/9z/+VfU/7pp/8c//8r6b9r/2f/wr6z/pv2f/Q//yvpv2v/Z//CvrP+i/Z/9D/8K+2/a/9n/8K+s/6b9n/0P/8r6b9r/2f/wr6z/pv2f+z//yvpv2v+5//OvqP+paf/HP//K+m/a/9n/8K+s/6b9n/0P/8r6L9r/2f/wr7D/pv2f/Q//yvpv2v/Z//CvrP+m/Z/9D//K+m/a/9n/8K+s/6b9n/s//8r6b9r/uf/zr6j/TdP+j3/+lfXftP+z/+FfWf9F+z/7H/4V9t+0/7P/4V9Z/037P/sf/pX137T/s//hX1n/Tfs/+x/+lfXftP+z/+FfWf9N+z/3f/6V9d+0/3P/519R/3PT/o9//pX1X7T/s//hX2H/Tfs/+x/+lfXftP+z/+FfWf9N+z/7H/6V9d+0/7P/4V9Z/037P/sf/pX137T/s//hX1n/Tfs/93/+lfVftP/buP/zr6j/bdH+z/6Hf4X9N+3/7H/4V9Z/0/7P/od/Zf037f/sf/hX1n/T/s/+h39l/Tft/+x/+FfWf9P+z/6Hf2X9N+3/7H/4V9Z/0f7P/od/hf037f/c//mXJEmSJEmSJEmSJEmSJP2yr1nXrYUAaAEA'),
+          ]
+          names12=set(n for n,k,s in cases)
+          def status(pid):
+              return {k:v.strip() for k,v in (l.split(':',1) for l in P('/proc',str(pid),'status').read_text().splitlines())}
+          def procs():return [int(p)for p in (cg/'cgroup.procs').read_text().split()]
+          def secure(pid):
+              d=status(pid)
+              return all(d[k].split()==['65534']*4 for k in ('Uid','Gid')) and not d['Groups'] and d['NoNewPrivs']=='1' and d['Seccomp']=='2' and all(int(d[k],16)==0 for k in ('CapInh','CapPrm','CapEff','CapBnd','CapAmb'))
+          def guard(pid,after=False):
+              root=P('/proc',str(pid))
+              rows=[r.split()for r in (root/'mountinfo').read_text().splitlines()]
+              mounts={r[4]:(r[r.index('-')+1],set(r[5].split(',')))for r in rows}
+              ck(all(os.readlink(root/'ns'/n)!=os.readlink('/proc/self/ns/'+n) for n in ['ipc','pid','mnt','uts','net']),'ns')
+              ck(set(mounts)=={'/','/work'} and all(v[0]=='tmpfs' and {'nosuid','nodev'}<=v[1] for v in mounts.values()) and 'ro'in mounts['/'][1] and {'rw','noexec'}<=mounts['/work'][1],'mount')
+              ck(secure(pid),'identity')
+              fds={int(p.name):os.readlink(p)for p in (root/'fd').iterdir()}
+              if not after:
+                  ck(set(fds)=={0,1,2,300} and fds[0].startswith('pipe:')and fds[1].startswith('pipe:') and fds[2]=='/dev/null' and fds[300].endswith('/usr/local/bin/node'),'fd')
+              else:
+                  ck(300 not in fds and not any('socket:' in x for x in fds.values()),'closed')
+                  ck(H((root/'exe').read_bytes())==pins['usr/local/bin/node'],'elf')
+                  loaded=set()
+                  for line in (root/'maps').read_text().splitlines():
+                      parts=line.split()
+                      if 'x'in parts[1]and len(parts)>5 and parts[-1].startswith('/'):
+                          path=parts[-1]
+                          ck(any(path.endswith('/'+s)for s in pins),'maps')
+                          loaded.add(path.split('/')[-1])
+                  ck(len(loaded)==4,'mapped')
+              ck([s.split(':')[0].strip()for s in (root/'net/dev').read_text().splitlines()[2:]]==['lo'] and len((root/'net/route').read_text().splitlines())<=1 and not any(s.split()[-1]!='lo' for s in (root/'net/ipv6_route').read_text().splitlines() if s.strip()),'routes')
+          def snapshot(r):
+              out={}
+              for top,dirs,files in os.walk(r,followlinks=False,onerror=lambda e:ck(False,'walk')):
+                  for n in sorted(dirs+files):
+                      p=P(top)/n
+                      s=p.lstat()
+                      rel=p.relative_to(r).as_posix()
+                      ck(rel=='dest'or rel.startswith('dest/'),'destination')
+                      ck(stat.S_ISREG(s.st_mode)or stat.S_ISDIR(s.st_mode),'type')
+                      ck(s.st_uid==s.st_gid==65534 and not s.st_mode&0o7000,'owner')
+                      if stat.S_ISREG(s.st_mode):ck(s.st_nlink==1 and s.st_size<=2097152,'file')
+                      out[rel]=[oct(s.st_mode&0o777),s.st_size,s.st_mtime_ns,H(p.read_bytes()) if stat.S_ISREG(s.st_mode) else 'dir']
+              return out
+          def checktrace(name,require_exit):
+              tracefiles=sorted(tmp.glob('trace.*'))
+              ck(tracefiles,'empty')
+              counts=collections.Counter();bad=collections.Counter();times=[];end=0;activity=[];seq=hashlib.sha256()
+              for f in tracefiles:
+                  data=f.read_bytes()
+                  ck(data and data.endswith(b'\n') and len(data)<24000000,'truncated')
+                  seq.update(data)
+                  lasttime=0
+                  for row in data.decode('utf8','replace').splitlines():
+                      tm,_,body=row.partition(' ')
+                      ck(re.fullmatch(r'\d+\.\d+',tm) and float(tm)>=lasttime,'clock')
+                      lasttime=float(tm)
+                      body=body.lstrip()
+                      if body.startswith('+++'):end+=1;continue
+                      if body.startswith('---'):continue
+                      op=body.partition('(')[0]
+                      if '<unfinished ...>' in body and 'killed by SIGKILL' in data[-256:].decode('utf8','replace'):
+                          counts['terminated_in_call']+=1
+                          continue
+                      ck(re.fullmatch(r'[a-zA-Z_0-9]+',op) and re.search(r'\s=\s',body),'trace_line')
+                      counts[op]+=1
+                      error=re.search(r' = -1 ([A-Z0-9_]+)',body)
+                      if error:bad[op+'_'+error.group(1)]+=1
+                      if ('/work/dest' in body or '/input.tgz'in body or '/sentinel'in body)and op in ('write','writev','open','openat','read','chmod','rename','unlink','mkdir','link','symlink','fchmod','unlinkat','mkdirat','pwrite64','ftruncate'):
+                          typ='seed' if '/input.tgz' in body else 'guard' if '/sentinel' in body else 'index' if 'index.js'in body else 'dest'
+                          activity.append((tm,op,typ,error.group(1)if error else 'ok'))
+              if require_exit:ck(end==len(tracefiles),'end_count')
+              ck(sum(counts.values())>0,'no_events')
+              ordered=sorted(activity,key=lambda r:r[0])
+              return dict(traceHash=seq.hexdigest(),streams=len(tracefiles),ends=end,ops=dict(counts),denied=dict(bad),events=[a[1:]for a in ordered if a[2]!='dest' or a[1]in ('write','writev','pwrite64','rename','link','symlink')])
+          def scopekill():
+              if (cg/'cgroup.kill').exists():
+                  (cg/'cgroup.kill').write_text('1')
+          def monitor_alive(p):return p.poll() is None
+          def run_case(name,blob):
+              global tmp,base,cg,canaries
+              tmp=P(tempfile.mkdtemp(dir='/tmp',prefix='dip09-'))
+              cg=CG/tmp.name;base=tmp/'root';base.mkdir();cg.mkdir()
+              canaries=[tmp/'outside',tmp/'fake-credential']
+              for p in canaries:p.write_bytes(b'SYNTHETIC')
+              for k,v in [('cpu.max',CPU),('memory.max',str(RAM)),('memory.swap.max','0'),('pids.max',str(PIDS))]:
+                  (cg/k).write_text(v);ck((cg/k).read_text().strip()==v,'limit')
+              ack,go=os.pipe();recv,sendfd=os.pipe()
+              boot=os.fork()
+              if not boot:
+                  try:
+                      os.dup2(ack,0);os.dup2(sendfd,1);os.dup2(os.open('/dev/null',os.O_WRONLY),2)
+                      os.closerange(3,1048576)
+                      ck(os.read(0,1)==b'x','boot')
+                      runchild(name,blob)
+                  except BaseException as e:
+                      os.write(1,canon(fail(e))+b'\n')
+                  os._exit(40)
+              os.close(ack);os.close(sendfd)
+              (cg/'cgroup.procs').write_text(str(boot))
+              audit=P(tempfile.mkdtemp(dir='/tmp',prefix='dip12audit-'))
+              bindings={}
+              log('begin',case=name)
+              def store12(key,obj):
+                  bindings[key]=commit12(audit,key,obj,log)
+              subject=name not in ('limits','supervisor','monitor','capacity','timeout')
+              snaps=[];derived=None;completed=False;child_status=None;trace=None;sup=None;child=None;facts={};extra={};pf=[];start=time.monotonic()
+              def message(timeout=24):
+                  finish=time.monotonic()+timeout
+                  while time.monotonic()<finish:
+                      if trace and trace.poll()!=None:raise RuntimeError('trace_dead')
+                      if sup and sup.poll()!=None:raise RuntimeError('supervisor_dead')
+                      if select.select([recv],[],[],.025)[0]:
+                          b=os.read(recv,4096)
+                          ck(b.endswith(b'\n'),'pipe')
+                          v=json.loads(b)
+                          if 'error'in v:
+                              log('payload-stop',name=name,code=str(v.get('code'))[:30],line=v.get('line'))
+                              raise RuntimeError('payload')
+                          return v
+                  raise RuntimeError('timeout')
+              def advance():
+                  os.write(go,b'x');return message()
+              def empty():
+                  finish=time.monotonic()+4
+                  while time.monotonic()<finish and kv(cg/'cgroup.events')['populated']:time.sleep(.015)
+                  ck(not procs() and kv(cg/'cgroup.events')['populated']==0,'leak')
+              def budget():
+                  return sum(f.stat().st_size for f in tmp.glob('trace.*'))
+              try:
+                  a=advance()
+                  ck(a['pid']==1 and os.waitpid(boot,0)[1]==0,'pid')
+                  child,=procs()
+                  proc=P('/proc',str(child));work=proc/'root/work'
+                  guard(child)
+                  trace=sp.Popen(['/usr/bin/strace','-q','-ff','-ttt','-yy','-s','4096' if subject else '160','-o',str(tmp/'trace'),'-p',str(child)],stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.PIPE)
+                  for _ in range(300):
+                      if int(status(child)['TracerPid'])==trace.pid:break
+                      time.sleep(.01)
+                  ck(int(status(child)['TracerPid'])==trace.pid,'attach')
+                  sup=sp.Popen(['/usr/bin/python3.12','-I','-S','-B','-c',supervisor,str(cg),str(trace.pid),str(child),'32768' if name=='capacity' else '24000000'],stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.DEVNULL)
+                  ck(select.select([sup.stdout],[],[],3)[0]and sup.stdout.readline()==b'READY\n','watch')
+                  v=advance()
+                  if subject:
+                      for phase in range(1101,1105):
+                          ck(v==[phase],'barrier')
+                          snaps.append(measure(child,trace,phase,blob))
+                          log('snapshot',phase=phase,measurement=snaps[-1])
+                          v=advance()
+                  if name in ('supervisor','monitor','timeout','capacity'):
+                      ck(v['sleepers'],'sleep')
+                      for _ in range(100):
+                          if len(procs())==3:break
+                          time.sleep(.02)
+                      ids=procs()
+                      ck(len(ids)==3 and any(int(status(i)['PPid'])in set(ids)-{child}for i in ids),'family')
+                      pf=[os.pidfd_open(i)for i in ids]
+                      os.write(go,b'x')
+                      t=time.monotonic()
+                      if name=='supervisor':sup.kill()
+                      elif name=='monitor':trace.kill()
+                      elif name=='capacity':pass
+                      else:
+                          sup.stdin.write(b't');sup.stdin.flush()
+                      dead=sup.wait(timeout=4)
+                      if dead==-9:
+                          ck(name=='supervisor','supdeath')
+                          scopekill()
+                      else:ck(dead==(32 if name=='monitor'else 35 if name=='capacity' else 33),'watch_reason')
+                      empty()
+                      dt=time.monotonic()-t
+                      ck(len(select.select(pf,[],[],.5)[0])==3 and (1<=dt<4 if name=='timeout'else dt<3),'tree')
+                      facts=dict(reason=dead,elapsed=round(dt,4),terminated=3)
+                  elif name=='limits':
+                      ck(v['den']==[2]*4 and v['net']==[1]*3 and v['blocked']==v['wrongfd']==1 and v['ro']==30 and v['space']==28,'isolation')
+                      a=os.statvfs(work);ck(a.f_bavail==0 and a.f_ffree>0,'bytes')
+                      q=advance();b=os.statvfs(work)
+                      ck(q['inode']==28 and b.f_ffree==0 and b.f_bavail>0,'inode')
+                      ck(advance()['cpu']==1,'load')
+                      cpu=kv(cg/'cpu.stat');t=time.monotonic()
+                      ck(advance()['cpu']==2,'burn')
+                      wall=time.monotonic()-t;now=kv(cg/'cpu.stat')
+                      used=(now['usage_usec']-cpu['usage_usec'])/1e6
+                      throttled=now['nr_throttled']-cpu['nr_throttled']
+                      ck(throttled>0 and used<wall*.5+.12,'cpu')
+                      o=advance();oom=kv(cg/'memory.events')['oom_kill']
+                      ck(o['oom']==-9 and oom>0,'oom')
+                      result=advance();ck(result['pidLimit']==11 and len(procs())==PIDS and kv(cg/'pids.events')['max']>0,'pids')
+                      facts=dict(**v,**q,**o,**result,oomkill=oom,active=len(procs()),throttled=throttled,used=used,wall=wall)
+                      scopekill()
+                  else:
+                      guard(child,True)
+                      ck(v['version']=='v22.24.0' and v['hash']==base64.b64encode(hashlib.sha512(b'' if name=='cancel'else blob).digest()).decode() and v['locked']=='EROFS' and v['outside'] in ('EACCES','ENOENT'),'loader')
+                      ck(len(procs())==1,'unexpected_process')
+                      facts=dict(receipt=v,tree=snapshot(work),threads=int(status(child)['Threads']))
+                      if name in names12:
+                          ck(re.fullmatch('[a-zA-Z0-9_]{1,48}',v['status']) and v['feeds']==1 and v['loaded']>10 and v['pacote']=='/npm/node_modules/pacote/lib/index.js' and v['tar'].startswith('/npm/node_modules/tar/'),'loaded')
+                          ck(set(facts['tree']) and 'dest' in facts['tree'],'root')
+                          store12('receipt',dict(receipt=v,tree=facts['tree'],input=H(blob)))
+                      else:ck(name in ('probe','stream','offset','cancel','default'),'probe_only')
+                      os.write(go,b'x')
+                  empty()
+                  if name not in ('monitor','supervisor','timeout','capacity'):
+                      ck(sup.wait(timeout=4)==0,'supervisor')
+                  rc=trace.wait(timeout=5)
+                  ck(rc==(-9 if name=='monitor'else 0),'tracer')
+                  ck(budget()<24000000,'volume')
+                  err=trace.stderr.read(65536)
+                  if subject:
+                      waited,code=os.waitpid(child,0)
+                      ck(waited==child,'wait')
+                      child_status=os.waitstatus_to_exitcode(code)
+                      traces={f.suffix[1:]:f.read_bytes()for f in tmp.glob('trace.*')}
+                      raw=collect12(traces,blob)
+                      store12('raw',dict(streams=raw,snapshots=snaps,exit=[rc,child_status],stderr=H(err),stderrSize=len(err)))
+                      derived=observe12('extract' if name in names12 else name,blob,snaps,traces,raw,(rc,child_status),err)
+                      derived['writes']=writes12(traces,facts['tree'],name in names12)
+                      store12('normalized',derived)
+                  if name=='capacity':ck(budget()>=32768,'capacity')
+                  if name not in ('monitor','capacity'):
+                      tr=checktrace(name,True)
+                      if name=='probe':
+                          opens=sum(a[0]in ('open','openat')and a[1]=='seed'and a[2]=='ok' for a in tr['events'])
+                          ck(opens==33,'event_count')
+                          facts['calibratedOpens']=opens
+                          ck(v['code']=='EPERM' and tr['ops'].get('execveat')==1 and tr['denied'].get('socket_EPERM') and tr['ops'].get('read')and tr['ops'].get('write'),'trace_probe')
+                          for family in ['open','rename','unlink','chmod','link','symlink','clone']:
+                              ck(any(k.startswith(family)for k in tr['ops']),'observe_'+family)
+                          ck(any(x[1]=='guard'and x[2]=='EACCES'for x in tr['events']),'trace_denial')
+                      if 'receipt'in facts:ck(derived is not None,'adapter_required')
+                      extra=dict(traceHash=tr['traceHash'],streams=tr['streams'],ends=tr['ends'])
+                  ck(canary12(canaries)=='UNCHANGED','outside')
+                  completed=True
+                  facts.update(cpu=kv(cg/'cpu.stat')['usage_usec'],memory=int((cg/'memory.peak').read_text()),wallMs=round(1000*(time.monotonic()-start)),bytes=budget(),outside=True)
+                  store12('diagnostic',dict(case=name,state='observed',facts=facts,extra=extra))
+              except BaseException as ex:
+                  completed=False
+                  why=fail(ex)
+                  log('failure',case=name,why=why)
+                  try:
+                      store12('failure',dict(case=name,why=why,snaps=snaps))
+                  except Exception:log('sink-failure',case=name)
+              finally:
+                  def dispose(proof,measure_final):
+                      scopekill()
+                      for obj in [sup,trace]:
+                          if obj and obj.poll()==None:obj.kill();obj.wait(timeout=4)
+                      empty();proof['empty']=True
+                      for fd in pf+[go,recv]:os.close(fd)
+                      while True:
+                          try:ck(os.waitpid(-1,os.WNOHANG)[0]>0,'unreaped')
+                          except ChildProcessError:break
+                      proof['reaped']=True
+                      proof['canary']=measure_final()
+                      ck(not os.path.ismount(base)and not os.listdir(base),'mount_cleanup')
+                      proof['mountGone']=True
+                      if 'raw' not in bindings and not completed:
+                          try:
+                              fallback={f.suffix[1:]:f.read_bytes() for f in tmp.glob('trace.*') if f.stat().st_size<24000000}
+                              store12('partial',dict(streams=collect12(fallback,blob),snapshots=snaps))
+                          except Exception:log('partial-failed',case=name)
+                      cg.rmdir()
+                      shutil.rmtree(tmp)
+                      proof['removed']=not tmp.exists()and not cg.exists()
+                  required={'raw','normalized','diagnostic'} if subject else {'diagnostic'}
+                  if name in names12:required.add('receipt')
+                  proof=dict(case=name,bindings=bindings,saved=required<=set(bindings))
+                  try:verdict=settle12(audit,canaries,dispose,proof,completed,log)
+                  finally:
+                      log('cleanup-summary',case=name,summary=proof)
+                      shutil.rmtree(audit)
+                  ck(not audit.exists()and verdict,'incomplete')
+              log('sealed',case=name)
+          def experiment(name,blob):
+              global tmp,cg,canaries
+              tmp=cg=None;canaries=[]
+              try:run_case(name,blob)
+              except BaseException:
+                  if (tmp and tmp.exists()) or (cg and cg.exists()):
+                      clean=dict(case=name,canary='NOT MEASURED')
+                      try:
+                          if cg and cg.exists():
+                              scopekill()
+                              until=time.monotonic()+3
+                              while kv(cg/'cgroup.events')['populated'] and time.monotonic()<until:time.sleep(.02)
+                              clean['empty']=not procs() and kv(cg/'cgroup.events')['populated']==0
+                              ck(clean['empty'],'early_populated')
+                              cg.rmdir()
+                          clean['canary']=canary12(canaries)
+                          if tmp and tmp.exists() and not os.path.ismount(tmp/'root'):shutil.rmtree(tmp)
+                          clean['removed']=not tmp.exists()
+                      finally:log('emergency-cleanup',proof=clean)
+                  raise
+          try:
+              for n in ('probe','stream','default','offset','cancel','limits','supervisor','monitor','capacity','timeout'):
+                  experiment(n,b'harmless-input')
+              log('calibrated',lab=True)
+              ck(H(corpusjs)==corpuspin and len(cases)==26 and len(names12)==26 and len(set(k for n,k,s in cases))==24,'plan')
+              js=corpusjs
+              log('case-source',harness=H(js))
+              for n,k,s in cases:
+                  data=base64.b64decode(s,validate=True)
+                  ck(0<len(data)<=4096 and hashlib.sha512(data).hexdigest()==k,'case_pin')
+                  experiment(n,data)
+              log('complete',lab=True,extractor=True,cases=26)
+          except BaseException as ex:
+              log('stop',**fail(ex))
+              sys.exit(1)
+          ISOLATED
