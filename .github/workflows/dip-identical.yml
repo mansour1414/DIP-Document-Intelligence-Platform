@@ -1,16 +1,16 @@
 name: DIP isolated reify and duplicate review
 on:
   push:
-    branches: [identical-qualification/20261227-d2b334f]
+    branches: [arm64-qualification/20261227-74e646b]
 permissions: {}
 jobs:
   qualify:
-    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.event.created && github.run_attempt == '1' && github.ref == 'refs/heads/identical-qualification/20261227-d2b334f'
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.event.created && github.run_attempt == '1' && github.ref == 'refs/heads/arm64-qualification/20261227-74e646b'
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        runner: [ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Verify runner and isolate synthetic signals
@@ -62,7 +62,7 @@ jobs:
           test "$RUNNER_ARCH" = ARM64
           test "$RUNNER_OS" = Linux
           echo "W14_IMAGE $ImageOS $ImageVersion"
-          test "$ImageOS" = ubuntu24
+          test "$ImageOS" = ubuntu24-arm64
           test "$ImageVersion" = 20261213.212.1
           cd /tmp
           /usr/bin/sha256sum -c - <<'PINNED'
