@@ -1,0 +1,625 @@
+name: DIP Generate 09 amd64
+on:
+  push:
+    branches: [generate/09-amd64-e28f35723f11]
+permissions: {}
+jobs:
+  qualify:
+    if: github.repository == 'mansour1414/DIP-Document-Intelligence-Platform' && github.event.created && github.run_attempt == '1' && github.ref == 'refs/heads/generate/09-amd64-e28f35723f11'
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify runner and verify isolated client generation
+        env:
+          PLATFORM: ${{ runner.environment }}
+          EXPECTED: ubuntu-24.04
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          ulimit -c 0
+          export PATH=/usr/bin:/bin
+          test "$PLATFORM" = github-hosted
+          test "$EXPECTED" = ubuntu-24.04
+          test "$RUNNER_ARCH" = X64
+          test "$RUNNER_OS" = Linux
+          echo "G09_IMAGE $ImageOS $ImageVersion"
+          test "$ImageOS" = ubuntu24
+          test "$ImageVersion" = 20261129.29.1
+          cd /tmp
+          /usr/bin/sha256sum -c - <<'PINNED'
+          e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f  /usr/bin/python3.12
+          b4d9140a7797ccf3ac14f5d9d579b64f157111662940cb8330c632b11a8cea8e  /usr/lib/x86_64-linux-gnu/libseccomp.so.2.5.5
+          6ae6665cc51295ea8aaba94a3377dafa563f950aafc6296c0704fb33401a31ff  /usr/bin/sudo
+          755a371e86cc9f564ab54f66140747700fb0a103f698f659f2060f707897e09a  /usr/lib/x86_64-linux-gnu/libc.so.6
+          aad3e24f186e6c0a1c7efa8f16004f951f527db86f6451d30118657384a456c1  /usr/lib/python3.12/lib-dynload/_ctypes.cpython-312-x86_64-linux-gnu.so
+          12690a043dfd555a6c14ccc1564f5649c18f1762c0d6ff66729948130898ec52  /usr/bin/timeout
+          886e5fa8be716b03eeda48856e0f04493f2969fc148fb7812594ffac647fa050  /usr/bin/env
+          cc2a19017c37132e4ad46c1fbddea6472262d0a62a0b8585c383706c20005ea1  /usr/bin/dpkg-query
+          bc5945feb8bd26203ebfafea5ce1878bb2e32cb8fb50ab7ae395cfb1e1aaaef1  /usr/bin/bash
+          4d2db56c867e5324e0084c9e897f6360d37517de77ac96f2bd31494223d69a60  /usr/bin/sha256sum
+          00f593fe192f2851b8ce23b25cec2488d769beb5a8f63e8c9e563071e1075153  /usr/lib/x86_64-linux-gnu/libffi.so.8.1.4
+          567180a568ad6af680314fdcb4d963246985e682b28a9e8fafed8b09abbd50af  /usr/bin/dpkg
+          28f957c227012de0b18d1bd7fff2d396cb693ea60ed8013be68de071e84b5001  /usr/bin/strace
+          PINNED
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' python3.12-minimal)" = "3.12.3-1ubuntu0.17"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libpython3.12-stdlib)" = "3.12.3-1ubuntu0.17"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libpython3.12-minimal)" = "3.12.3-1ubuntu0.17"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libseccomp2)" = "2.5.5-1ubuntu3.1"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libc6)" = "2.39-0ubuntu8.12"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' libffi8)" = "3.4.6-1build1"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' sudo)" = "1.9.15p5-3ubuntu5.24.04.4"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' coreutils)" = "9.4-3ubuntu6.3"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' bash)" = "5.2.21-2ubuntu4"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' dpkg)" = "1.22.6ubuntu6.6"
+          test "$(/usr/bin/dpkg-query -W -f='${Version}' strace)" = "6.8-0ubuntu2"
+          echo 'G09_verified 13 11'
+          inputs=$(mktemp -d /tmp/dip13in.XXXXXXXX)
+
+          dispose_inputs() {
+            [[ "$inputs" =~ ^/tmp/dip13in\.[a-zA-Z0-9]{8}$ ]] || return 1
+            /usr/bin/rm -rf -- "$inputs"
+            test ! -e "$inputs"
+            echo G09_ACQUISITION_REMOVED
+          }
+          trap dispose_inputs EXIT
+          for bin in /usr/sbin/mkfs.ext4 /usr/bin/mount /usr/bin/umount /usr/bin/findmnt; do
+            test -x "$bin"
+          done
+          verification=$(/usr/bin/dpkg -V e2fsprogs mount util-linux)
+          for file in $verification; do
+            case "$file" in */mke2fs|*/mkfs.ext4|*/mount|*/umount|*/findmnt) exit 1 ;; esac
+          done
+          /usr/bin/env -i PATH=/usr/bin:/bin LANG=C /usr/bin/python3.12 -I -S -B - "$inputs" <<'PREPARE'
+          import urllib.request as u,sys,json,hashlib,os
+          from pathlib import Path
+          class Clean(u.HTTPRedirectHandler):
+              def redirect_request(self,*a,**kw):
+                  r=super().redirect_request(*a,**kw)
+                  if r is not None:
+                      assert r.type=='https'
+                      r.remove_header('Authorization')
+                  return r
+          op=u.build_opener(Clean)
+          def get(url,lim,t=None):
+              r=u.Request(url)
+              if t:r.add_unredirected_header('Authorization','Bearer '+t)
+              with op.open(r,timeout=60)as f:
+                  assert f.status==200 and f.geturl().startswith('https://')
+                  return f.read(lim+1)
+          token=json.loads(get('https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/node:pull',32768))['token']
+          assert os.uname().machine=="x86_64"
+          for d,n in ([('a41bd753a09b7ed72d1914aefb9f61000832301f2027d58baee9489242c1d0cb', 4209212), ('13e0f9458c5982eb583c437aafb506abd0fe2391d99b14e6843bd2f95af17a64', 55714690)] if os.uname().machine=="aarch64" else [('da0a1c98e295b19bf90c5840431e659b00b7b814a34fb0f154b38040131cf2a1', 3873817), ('25ad975b7712601868a3a575df797d4f90fd9a626aae8f4696e85363030992ae', 56406001)]):
+              b=get('https://registry-1.docker.io/v2/library/node/blobs/sha256:'+d,n,token)
+              assert len(b)==n and hashlib.sha256(b).hexdigest()==d
+              assert (Path(sys.argv[1])/d).write_bytes(b)==len(b)
+              print('INPUT',d,n)
+          packages=[['@prisma/client', 'https://registry.npmjs.org/@prisma/client/-/client-7.10.0.tgz', 26828688, '5e1baae93f62d2abff419ecaf9e039dab78bd65bb6254d6f0e9471c1dc1ceacd', '51bc3f412f49188052054b32c40510b8afc972ed13b2f6bb95eed06cb77dd4a8b1f7226f603763e509308046db667887f3475dfacce241c00b3dcf879ef402f1', ['node_modules/@prisma/client']], ['@prisma/client-runtime-utils', 'https://registry.npmjs.org/@prisma/client-runtime-utils/-/client-runtime-utils-7.10.0.tgz', 46432, 'f2f4d09ecd0968e0bd5bff23a5495eac82be5c9fe06ec08c4e6569b0c51bb63b', '7270b2ee5515f3f09cb60295126a806d22c09b0a89744fea025a93064ff4343939f7311bd9c674334334138bd53e7a9b48462e751ae8403bce59f5191fa4487f', ['node_modules/@prisma/client-runtime-utils']], ['@prisma/config', 'https://registry.npmjs.org/@prisma/config/-/config-7.10.0.tgz', 12401, 'f5357e7957ef7b2568e7ad217916f9593decb6d1fbb09d764988c8ce58699432', '45c83cdbc808444dc7390de93804c58d5e5dfcfd14f4e2286f185dfc833195f5a3038bebbb4786c1bd00230170d2b99c2cc5528688596163e2c55c64047b3150', ['node_modules/@prisma/config']], ['@prisma/debug', 'https://registry.npmjs.org/@prisma/debug/-/debug-7.10.0.tgz', 8149, 'dcbe0b7f67e9bfae33b9fbba81351df8f73bc283f20da1c90f1c9d205fe973d1', '71aca024ab65b6644881d2778d1a643abef23380d6eb3c68e6e3a6a2329615bddab27c56a119103b06665c1803f05669e21b6b5fe9cca5c5aa0f0ce5435f98e2', ['node_modules/@prisma/debug']], ['@prisma/engines', 'https://registry.npmjs.org/@prisma/engines/-/engines-7.10.0.tgz', 21670, 'ba142309b874e00b9fb9ce6cc7ea8fd96c557fc219724e0923bee2f1d056397c', '28dba637a347170c9bbdf758cd379ef69ab0c793ef927a5601a1e7e8be4db1baca765f9242bb1566cf68a4ab3a53a480b2f076e870eddd6c9b4633a182858e61', ['node_modules/@prisma/engines']], ['@prisma/engines-version', 'https://registry.npmjs.org/@prisma/engines-version/-/engines-version-7.10.0-4.0edf323efd1d98336f3f0a68684b56f689b900d3.tgz', 4823, 'a12c37f9e6d6f87819958e0483aa34e7450f05f3be66177162d7be6b4adf7585', 'f0e27a46e653674e9e1543ad070c559aff17326396e8758de45faec546d9906c51d017da6f575f01d5da1cf991e666f9f44f9f994a3c20ecd795b2d8d520a56f', ['node_modules/@prisma/engines-version']], ['@prisma/get-platform', 'https://registry.npmjs.org/@prisma/get-platform/-/get-platform-7.10.0.tgz', 248371, '4c40f80241c78f6ca12bf7afd79912be1e1e3a914b7b866df9c7f9376f4ef6e4', 'd1badad4b1588bcc4dc34caa57ad9b1c935093804a95e3a78198aa3d621073b6b7fbdabaaeab27a89d7906e7a93fcf78dcf14cbed9a09cfe768ee66cc98900eb', ['node_modules/@prisma/engines/node_modules/@prisma/get-platform', 'node_modules/@prisma/fetch-engine/node_modules/@prisma/get-platform']], ['@prisma/fetch-engine', 'https://registry.npmjs.org/@prisma/fetch-engine/-/fetch-engine-7.10.0.tgz', 280128, '9fd75ae816e1b1c27ad793cee5b55365d24397c80b955dc7b38c7188b843bfda', '66acaef03635e2de96ff1c260315185825ed1ebbd09d2bd3eb8e040194ac74cf0d4a6092ef8bc925b04a755b0adee705a67516904a5b3b56b40b1257ae0d77d2', ['node_modules/@prisma/fetch-engine']], ['@prisma/studio-core', 'https://registry.npmjs.org/@prisma/studio-core/-/studio-core-0.33.0.tgz', 10124815, '005a77b29c55c6f0a7bb953799e2706808f8cd6966065072bacbb1b3bcee80ad', '5767d7fe7284ca6353ac75f07cfdba3c68e82d2b4edf93a0bbe7b1ec21496cbacc604719c7166989234eb3ba71db71e4e66ccb5af33946ca86e8a6beae16bec2', ['node_modules/@prisma/studio-core']], ['@standard-schema/spec', 'https://registry.npmjs.org/@standard-schema/spec/-/spec-1.1.0.tgz', 4178, 'a7cb7268be280ab518d450f8c3b07c86f23417225c0ab53691ed59b3067cceaf', '976685cb98c02e19e21b91e0aab0fa8d72e2feb516acabea37fa89c7aca826c80a85b95577e8aaa94e110976af9bf8cf8adc83a394c2bca327a632a73ab8b2d3', ['node_modules/@standard-schema/spec']], ['@types/node', 'https://registry.npmjs.org/@types/node/-/node-20.19.43.tgz', 417691, '9963f2cb96d2b26dbf9cf86262c698815cbec9503af73c7ce75209d1d0658f3d', 'ea8601022e62920e0f97e906b2862d6b050c053db364c0af3cd17ba552e71d97ddd737f7f034625a7fe04f4d51602754aa4bfb161afe0bda2de3fb5bfb6b15bc', ['node_modules/@types/node']], ['aws-ssl-profiles', 'https://registry.npmjs.org/aws-ssl-profiles/-/aws-ssl-profiles-1.1.2.tgz', 89249, '5d01ffe5b64360678a3da252641c2c427f107ad2e1cd074baace1d19b833f386', '35929eabd01fc90bc478d94dd3349801a5ab9817df261dc810b3197d1a4955682ba446ed1299e3bf3a813dffa6c68236f3b2688510e86befe7b1faaa899985ea', ['node_modules/aws-ssl-profiles']], ['c12', 'https://registry.npmjs.org/c12/-/c12-3.3.4.tgz', 12603, '4d02988193e2487ed7327a9642cc6c4a8793b0b9621c87198014f2b04cd48127', '70cd00a45412057ba8bab25e8f3c2ffc0b8f46f031a2b753c8f6ab4557078e3b578abb64cccd2e2b62fd4d39fdb3471765b1bb139e630a2bd1433a3162644094', ['node_modules/c12']], ['chokidar', 'https://registry.npmjs.org/chokidar/-/chokidar-5.0.0.tgz', 23399, '45d07ea7d57ee482c733ab3c547cc49edc1423bc231507e41ff99d2711f7f5e3', '4d0326737c3ee40c63a4bf22222c1e6c5ef77510c5e1f04889e02a1a7f5118259a115c10e856f67067b7d589ecd11448ce28b982827563bc5b330a354f132997', ['node_modules/chokidar']], ['confbox', 'https://registry.npmjs.org/confbox/-/confbox-0.2.4.tgz', 40812, '6ea8c09484b07ebc936c93e3718f56af6dafe3463553e5c44dc4d0730940e33e', 'cac3869604c56cddbf63a0a0dc8c9ef182ae947c3e4767cd5c7ae04a65c849074c9e8998e9e343a6b55d5bd479c4182e12a23de78f92ebbd3d53288eec1fba39', ['node_modules/confbox']], ['deepmerge-ts', 'https://registry.npmjs.org/deepmerge-ts/-/deepmerge-ts-8.0.2.tgz', 41695, '262091e7457d221379bc6e7759df137c01af6553461bad6cd6d4aa3ff10f874c', 'baa6efa8b50cadcea9d0c3be58146d4f1639e619b287de164702396bef8f65ee785fe6df561e7d15237bb96081096d420958f38e7af0cdf23cce2744da86cc33', ['node_modules/deepmerge-ts']], ['defu', 'https://registry.npmjs.org/defu/-/defu-6.1.7.tgz', 4897, 'c9a6777f6837633e4eba91ed78dbd0be2d27ab0d9c53948dac6b927c819fbcd3', 'ef3db6426516890ff67742a475898035b45454006967d48d6321f9bf1e8f67e9c4e5b702d25eee16f11f1e5ca577f1dc1811532f9dfa0a50eddc311c4a510901', ['node_modules/defu']], ['destr', 'https://registry.npmjs.org/destr/-/destr-2.0.5.tgz', 3807, '74e712f47d901d65965728643865cd47c85a59908f48de042deb96823bd20a64', 'ba01535c2b4366e9dbcdab2a071acaf77224fc3458b0ee92fdf79d91610c2aab74e3167872c9a79b01830406f4ed058d6863009a74c87a6b1864292c8c04f0b0', ['node_modules/destr']], ['dotenv', 'https://registry.npmjs.org/dotenv/-/dotenv-17.4.2.tgz', 28377, '8648852be8209110b34dca75dcc3ed12ce7fae9fcc8edd1ef9e180e708af1398', '9c8e14dd3a2db4a01c003f4b2ee77809bedbd90ced40c5047c76ef8531f4f5ba974f19d289ef169e33c02d5fd6302ac967a515fea1c9e8bd373aa3b72dc75867', ['node_modules/dotenv']], ['effect', 'https://registry.npmjs.org/effect/-/effect-3.20.0.tgz', 4200669, 'bd18c560dfcc67a4499b2dcd20f123632cd13bfc1edb22e9f894346000bad4ab', 'a8c2df0c9b1cacd1bca7f6b0f88913f56edf823e74678c06e5b2c1cb44f1b31cfc8941e30c890e80edd25745997e741b346d952586f46feac32ccae1338f8aaf', ['node_modules/effect']], ['empathic', 'https://registry.npmjs.org/empathic/-/empathic-2.0.0.tgz', 5192, '52857732e37bf2a49ab9bb36cab34d68a692a3c31df7fcc7a17ab29b96915459', '8ba5330ec70efd77c070d603ef909f2029267cb79da723c3768ceb2cc99073939169071d328736d4e9e513294c22a23b53c7a788aacf331c6d8fc934be198984', ['node_modules/empathic']], ['exsolve', 'https://registry.npmjs.org/exsolve/-/exsolve-1.1.1.tgz', 14921, '69c95e61280bcadcf5a32489e3505c428311e4fa2bf9d55e498f208e978586e8', 'f54fe36548239d21b29ed46beb2e4cbaed4c25cc0597a90fbbb93ca8b17420c35f2eabf0d0d6789e7543ab4455a19d11bc2cae9a26f8133dca62b55f8a5af0fa', ['node_modules/exsolve']], ['fast-check', 'https://registry.npmjs.org/fast-check/-/fast-check-3.23.2.tgz', 281432, 'e0dc9a854e04856bd9962fc64001a21d609d44a3ef0f3b1b224de5f488334646', '879fb53b3cdf082dc47fb55bb4a75cbfbcecb2d510c140e5629513be3794b0902cb0f80b9fb4336dba0fb4be6ba34e0cab4acf3ac33397bab98486d1b36c03d4', ['node_modules/fast-check']], ['generate-function', 'https://registry.npmjs.org/generate-function/-/generate-function-2.3.1.tgz', 3632, '6a4d880c7f170c3277a954b4d6ac1686e20494bb8b964d2f278fcb31d4e68d79', '79e07919f30d79ebe6fc6458ab6d12866b1a19c988f359085f62bd5d0c799a20bc29d1da0ba266d2a43c64d7863a2ef0601f0eb1dc4ab3e636a15b9316e57029', ['node_modules/generate-function']], ['get-port-please', 'https://registry.npmjs.org/get-port-please/-/get-port-please-3.2.0.tgz', 6085, 'e51d9519c16db00e7e4bd4af96b44cb3307e7e68262d89f9b2425048743b9352', '23d415bc1c3953f870dd1996a58291ba651e6838314cf778d35c77eb8acb99604970e43be777a8bf57938330ea446f5ba8521f0dcee07f3710116ad4ae2de8d4', ['node_modules/get-port-please']], ['giget', 'https://registry.npmjs.org/giget/-/giget-3.3.1.tgz', 51726, 'a3c77c6d7870c707b8af103c1dac70d5efb2b36c76686cc60318b7dc55e3807c', 'afe9afb838eb8cca6c770e3a2a67b275bf1b7479bbc0e2b0f30341b539dd9236cf8e0029e68509531444efac191649f120fa247d6bdea76a925cadfb69713ace', ['node_modules/giget']], ['graceful-fs', 'https://registry.npmjs.org/graceful-fs/-/graceful-fs-4.2.11.tgz', 9804, '3961374aa161e6fed80d6f4b6aaf2fb7eafd2c9e5be34e865b375f0114dd099c', '45b279fe398570d342703579a3d7939c12c9fc7b33595d0fef76dcf857f89d2feb263f98692e881b288e2f45680585fe9755ab97793ade1fcaac7fa7849d17bd', ['node_modules/graceful-fs']], ['grammex', 'https://registry.npmjs.org/grammex/-/grammex-3.1.13.tgz', 7405, '65b734e493e3b2d0e8dacff69c6eb01e5d1f56fb60ff2d6642aba5427950d711', '2e73e784e04b109115292f1614355a037f7b2fd2aae7943da1221326254b1d576101c95f5245b342fef82a1bd91ca2f6434f4f6f55ddb2b3ac6782df4c515312', ['node_modules/grammex']], ['graphmatch', 'https://registry.npmjs.org/graphmatch/-/graphmatch-1.1.1.tgz', 3455, '52333c1339781660ada13fb6085e5eef8b7062d9c0f0cc7bac3354898097647b', 'e729159ff117335845d1709a5a1d3955b62f12238bda5635901c59b5a62ccaf8e9edc996394d57b0075f401c0296b684a1f5c34f5f7b9456d738454c1e9bd03a', ['node_modules/graphmatch']], ['iconv-lite', 'https://registry.npmjs.org/iconv-lite/-/iconv-lite-0.7.3.tgz', 189859, '40789b7733e230a0439e07075fe2f37819f4a47ee7115fe17188451fab8e3941', '20a5e9bc8ce39c2f574c051b54170c7c64b410f6885ed5babfecebf91469fa1a942c4a68d28c196b1eb0c91c0f3896d66f38d8b29430bac4ec7d5af489f878b9', ['node_modules/iconv-lite']], ['is-property', 'https://registry.npmjs.org/is-property/-/is-property-1.0.2.tgz', 4498, '34b46bc9b66b67a542928517b96b2d84e4ca9baf5b58826e221eeb6e26020870', '2acfc8a17d344ed0a56c642be135977a602792d010bd807b1f3702c431aa11953aa0299bd88347b8ea0ac5bb51f871649985812affdd399b464620230e18fdda', ['node_modules/is-property']], ['jiti', 'https://registry.npmjs.org/jiti/-/jiti-2.7.0.tgz', 427320, '8dd0d365fb49c0e7cc42d6a00df6fb2da9056fc24492094346fc34ecdbcf28ca', '002ffb2687c9bd91abae779635a12725e38b531f89946b7bb4d6b4c198913d3e0c635c267ca8eddbee8eda9daecf6fac92597c39966624c36a7a47bb90a6cd81', ['node_modules/jiti']], ['long', 'https://registry.npmjs.org/long/-/long-5.3.2.tgz', 26736, '68033e466773df7d52c9e59341bb729d83716cd920c56460395724456d646b26', '98d0206751a6c8d843ec0baa9d31b7fd5436ea8efad3e65804f2a33efba03bcfa72db61f5fa4d5a493ec781be8a5b758faaa59fe52949e611cd4b799612dd000', ['node_modules/long']], ['lru.min', 'https://registry.npmjs.org/lru.min/-/lru.min-1.1.5.tgz', 8650, '18a3ee5105d9fdff82ab568551671f53496275ff37b043f9d4ec09a32dcbd46a', 'e49f72b0c614a58220f51176bc9a72f528a71264af88549ed06c8fa424382f941290b02078b5e54c03aed99c16514e66fb448197a81453547565007768aca97c', ['node_modules/lru.min']], ['mysql2', 'https://registry.npmjs.org/mysql2/-/mysql2-3.24.4.tgz', 152751, 'ae44923fa285bb1a089101331603ab0d89b766e73038987a79449c79f8017a27', '036a2596e5658f49af83221144848c1335dce759bedb5991b5c3158c9c88a6dd861bdf3e5eb0bd9bd1f3b2a70cb17d8b7277dc709bd8e4d076da0f1f10d06738', ['node_modules/mysql2']], ['named-placeholders', 'https://registry.npmjs.org/named-placeholders/-/named-placeholders-1.1.6.tgz', 3023, '7d8eadba7ffdbad32cd87f958adde68bd9dc117946cd7404a895456aa79f1955', '4f3d3db042f6104bafe5f168c26e35f5cd7e6bf8d232206323d807c552eb55d6d492435451f8ec558b3da5566ee680a89ff926461f537cb10e6c5b64571998d3', ['node_modules/named-placeholders']], ['ohash', 'https://registry.npmjs.org/ohash/-/ohash-2.0.12.tgz', 8973, '05875f32a0a3e6d1d3b8562961c1e0f7b2c74d8697f29a1c4d33075d52070787', 'eb94bfe6093d612b1a4637327fb35f6ba87f77713cff582c9695df2385bb0f19ffa1aa7c20a46e353e555e42d0d5814a2048386a9458e0f8fa6a2c05ceb0dd9b', ['node_modules/ohash']], ['pathe', 'https://registry.npmjs.org/pathe/-/pathe-2.0.3.tgz', 10514, '6e3b73bc5dbb7f8a108ff5d8459b07da04062e822c662339416525510696df36', '5948c6700a8fd6041a72841ef8e049b0503b2dde03c97b9422367971cef970b1ef27b76d36c4ee8298712000f0b294be02b68051e3c22ab495b4f2c58ff17cf3', ['node_modules/pathe']], ['perfect-debounce', 'https://registry.npmjs.org/perfect-debounce/-/perfect-debounce-2.1.0.tgz', 3779, '2728cf47733e777bcb5c45c643832e8c7aa5185cb61403ea14cbeaa71673d156', '2e381d4f2b5515779482d1d9afd59856261233f83c3247133d80e53daddc0ea322ac78ca89264f61de83a0bee92bc00942bfae5a442f0a31cd76232ab2b26cfa', ['node_modules/perfect-debounce']], ['pkg-types', 'https://registry.npmjs.org/pkg-types/-/pkg-types-2.3.3.tgz', 14194, 'b778354a57c2e2f371dfb66b99d1fa803f6f6b9c120133d7a03a5cc4c376d868', '8ff94215d729a55d09c56a421084dd6c396d0713cfe9c1d3fb2349e86a363a0a1203de75f17f38ed7f73d29e8bb40e0d735ebe790cc266346b59a9d31af1c9e7', ['node_modules/pkg-types']], ['confbox', 'https://registry.npmjs.org/confbox/-/confbox-0.3.1.tgz', 41408, 'a43381f4d50753578837bde8f2af83d8c4f937d42a05d5f59fdc55eb32ed6e38', '70a512a0a6bc6311596529ab6958bba2738dc776a6bbbee780ade41a9b181c31fb76b3f009191013545830f94b46b32d9dc8918f6ef85cd471707c672a60d29c', ['node_modules/pkg-types/node_modules/confbox']], ['postgres', 'https://registry.npmjs.org/postgres/-/postgres-3.4.7.tgz', 47343, '0e861c8b40520c729f79c5d316bd97a4b639c03e3c9fc3c5006001ff1feb4c4e', '26d736eb5d9720db818c897f4135ac57952f13c507b8d6e570edef5400d2acab2b73a46a197ea5396d5c128dc2336bf45c6e0d6adf2723e60ceff7f6e95c572f', ['node_modules/postgres']], ['prisma', 'https://registry.npmjs.org/prisma/-/prisma-7.10.0.tgz', 14172177, '558c963a273a0ebbe52b1fb33d27f7d6503a52e5de0c53447c0a63e41fef4b40', 'a34a2b9f224e5a0ca0540cc60a9afc3dd5d5f0424b1f25460c352bfefa0142df00cf3c3c7184c1cb3ccf19c03f9b8b4290f727240f2b6843afd82b25b0a84f13', ['node_modules/prisma']], ['proper-lockfile', 'https://registry.npmjs.org/proper-lockfile/-/proper-lockfile-4.1.2.tgz', 8728, 'fd78914ba57caecbedbb928fb369510b01fa32e1c0fbca7b63ca16623a7a8968', '4e334f6e537807001631753cb3d004cf82664319c3d4d34bedb34e63f00a533c9a99cdfbf4558049485cfcad692f69e855bf9799928b2faf1c8f32ec88e00c68', ['node_modules/proper-lockfile']], ['signal-exit', 'https://registry.npmjs.org/signal-exit/-/signal-exit-3.0.7.tgz', 3851, '439623fa6aab91600615ec757eaa137fcab40d3b35dda38df7444c15678f20a8', 'c270f6644fa5f923c2feea12d2f5de13d2f5fb4c2e68ca8a95fcfd00c528dfc26cc8b48159215c1d1d51ae2eb62d9735daf2ebd606f78e5ee2c10860c2901b19', ['node_modules/proper-lockfile/node_modules/signal-exit']], ['pure-rand', 'https://registry.npmjs.org/pure-rand/-/pure-rand-6.1.0.tgz', 18677, 'cb9e5ff9b8f365590b793b63a29941913414285a143ba2ac8313f963f7f06fd7', '6d559ac2fa19a01629a7ac88a10b505c76639b3df94525479d439379f97c55c8ebf2c9d33d8d709e948f3167a4705c1bc48ea0b664fbad260f16fcfbd6576238', ['node_modules/pure-rand']], ['rc9', 'https://registry.npmjs.org/rc9/-/rc9-3.1.0.tgz', 6516, 'f7977dcbc94b94befaaf2cf4f9ca761ca8b78c6479f4feabdf5fbb7743bf39d3', 'b9f8e4355cdb44729c08e9936a1664995b327375be3129378d8d379be6bbb461e422c755306f65d74ff71ef15b5a490acd8e55169de9911b08a3f51882614bed', ['node_modules/rc9']], ['readdirp', 'https://registry.npmjs.org/readdirp/-/readdirp-5.1.1.tgz', 9058, '935a688197715ea14c184e4a56542d6abe99a75b2c6d805d24a4cdf36514d5a5', '2a4a3e6395d0e9f33e09edddab79bd606c6769c619625f5c035c198da17755baf2d8bde2d6a560f3e08080d3ec5d102b3cc50c09a391ee86bd36a9ed738dc928', ['node_modules/readdirp']], ['remeda', 'https://registry.npmjs.org/remeda/-/remeda-2.33.4.tgz', 644330, 'e189af8d2dfd0a2e3c68a48cfc2feb6d0d776751b4bb8799273e643ee751bf0d', 'ca01ecc2395cfe8a60d95aed898bd438f2e3c63b5d2af8c6cf5fe99438641baea18cd8c5af5c667ebb360a5345a3f13a4f25058b060d879ddb295dbaa01a0c19', ['node_modules/remeda']], ['retry', 'https://registry.npmjs.org/retry/-/retry-0.12.0.tgz', 10431, 'df61c6d197aadc6ab17b489103533bbb0223413558d4222411c162155c30b428', 'f4b9224f08d487aad3e79e43b44f6b4d7f81281c8f7eb333100b67944b5d130af73647dfc228a1a9ed9b5800e0f8e4118edf6097a20276607f6450c2180b52a3', ['node_modules/retry']], ['safer-buffer', 'https://registry.npmjs.org/safer-buffer/-/safer-buffer-2.1.2.tgz', 12035, '78812f65ae3b98071ce1c9bacbe0666f4220d0b2753c2a11530eb27df440a3b3', '619a372bcd920fb462ca2d04d4440fa232f3ee4a5ea6749023d2323db1c78355d75debdbe5d248eeda72376003c467106c71bbbdcc911e4d1c6f0a9c42b894b6', ['node_modules/safer-buffer']], ['sql-escaper', 'https://registry.npmjs.org/sql-escaper/-/sql-escaper-1.5.1.tgz', 16306, '85fe6a18381d56c7cc7c00e4206b40e6cd986166c6f7b03ecede994323d00267', 'e2da17e44d5f41b06ba5f5e275a1e7174ebaf679007444de20f4ecd92523c710fb45122cf48086e20b6999f73af0908429e86c7702c5a81bbd56542a6753f582', ['node_modules/sql-escaper']], ['std-env', 'https://registry.npmjs.org/std-env/-/std-env-3.10.0.tgz', 6483, '0afefeaee9556624b72094e32f94b50bf95c3b738075e6c8286d02bda46eb8d2', 'e464b5d8574e64d9623399803b115183b22bd295b3f0c769626e8063a54f906a5b03b67399bccd701250d063efbf25a0718ed00210a07fd532f3d234ddf68b92', ['node_modules/std-env']], ['typescript', 'https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz', 4377468, '10e108c9cf7d5f2879053dff18515fb405abf2ccef63eaaf017d9c571687a1d3', '8e5d6f6733c38a72ebf5e52ddc9feded5e8580d130f508ef04f772b33f4a7d00c3e357d0ac2d98e2f290762694a454f86d795bd511e12e9a7cc2d9ba3394e04b', ['node_modules/typescript']], ['undici-types', 'https://registry.npmjs.org/undici-types/-/undici-types-6.21.0.tgz', 21020, 'cfa1a9a5e18988850e548f4f6b629c58da32dc32bebb116e58ea301e516fd16d', '8b00d9aa0d10006ae0f516afe47e27d0ceb87379a4479f5c27ac10a7eec2e2723482c984c5a79d6982cd3b8e1e4f802d041c236d38863cc96dd8c7744fd1fd25', ['node_modules/undici-types']], ['valibot', 'https://registry.npmjs.org/valibot/-/valibot-1.4.2.tgz', 184447, '523d2044ac64460f8f29cae16fec163ff96e8012c084d0f01a817c3db04db447', '823742bc9e9ddd1c870277aac4c60c5bd40c0b060c6f78e938ed08c87655d5b9d11c5047ad7dd590820bb795d84745a1c07887eccb72f28bee3d9fcede06a6ae', ['node_modules/valibot']], ['zeptomatch', 'https://registry.npmjs.org/zeptomatch/-/zeptomatch-2.1.0.tgz', 6378, '13c24ceeb50c8dabb8e2ad3db08b02aec39fe26631c52cf03af00160dc15094b', '2a2184ac6d89d06f362d2a67895d02b48ce3949d74134e23d3654eb9d26c3f23f03598069d1290cbb23547b18cca0fd0b309c4e25ee88521ab41b41b8d73cf0c', ['node_modules/zeptomatch']]]
+          single=[('node_modules/@prisma/dev/dist/state.cjs', 'https://cdn.jsdelivr.net/npm/@prisma/dev@0.24.17/dist/state.cjs', 16380, '830fe0ed4637079bc414e72604dbbfdacd31b9911323cbc17df5fb74c77b8705'), ('node_modules/@prisma/dev/package.json', 'https://cdn.jsdelivr.net/npm/@prisma/dev@0.24.17/package.json', 3005, '424c6be2d6fcf99c226a2199951a97ab2d215d9d9545dd7c669e27a33716adaf'), ('package.json', 'https://raw.githubusercontent.com/mansour1414/DIP-Document-Intelligence-Platform/4753a668fe5a481bd967d301f0bba1668dbc0512/package.json', 2440, '2949b141d2305b5f729574d220bee1519512df9b2c0c838f87680c52df1a47d5'), ('prisma.config.ts', 'https://raw.githubusercontent.com/mansour1414/DIP-Document-Intelligence-Platform/4753a668fe5a481bd967d301f0bba1668dbc0512/prisma.config.ts', 564, '3da0839f2572dfffcc31ae14a1c64b3e6433816eeb2510acdae51ebfa8d1099b'), ('prisma/schema.prisma', 'https://raw.githubusercontent.com/mansour1414/DIP-Document-Intelligence-Platform/4753a668fe5a481bd967d301f0bba1668dbc0512/prisma/schema.prisma', 37419, '6ef243c9e3451921478e4ba000ff5f8e4281589e604a8b7d5f42f7f3cc9edf96')]
+          contract='5793dbadfc891b24b97db4ac5d81bddc1e07050c32ba3c0b35c9be0e11db5487'
+          packed='83878a07ccf107b7c2ed6c646dde15fbca2b6647657f42d14e16d261d5011950'
+          indexHash='32645db029264bf66bbf94db9ff34b05730c5ccf6b350ee1d0da40c5b4811692'
+          # Host-side data acquisition. No package code, installer, checkout or runner credentials.
+          import json,hashlib,io,os,re,sys,tarfile,urllib.request as u,base64,concurrent.futures as cf
+          from pathlib import Path as P
+          def check(v):
+              if not v:raise ValueError("input refused")
+          H=lambda b:hashlib.sha256(b).hexdigest()
+          def collect(fetch):
+              def package(record):
+                  name,url,length,h,sri,roots=record
+                  data=fetch(url,length,h)
+                  check(hashlib.sha512(data).hexdigest()==sri)
+                  subset={}
+                  count=total=0
+                  with tarfile.open(fileobj=io.BytesIO(data),mode='r:gz') as t:
+                      for m in t:
+                          count+=1
+                          total+=m.size
+                          check(count<60000 and 0<=m.size<135000000 and total<270000000)
+                          if m.isdir():continue
+                          check(m.type in (b'0',b'\0') and not m.linkname and not m.pax_headers)
+                          top,sep,rel=m.name.partition('/')
+                          check(sep and top and '\\' not in m.name and not {'','.','..'}&set(m.name.split('/')))
+                          if name=='@prisma/studio-core' and rel not in ('package.json','LICENSE','NOTICE','dist/data/postgresjs/index.cjs','dist/data/bff/index.cjs','dist/data/mysql2/index.cjs','dist/data/node-sqlite/index.cjs'):continue
+                          if name in ('prisma','@prisma/engines') and rel.startswith(('scripts/','dist/scripts/')):continue
+                          if name=='prisma' and rel=='build/studio.js':continue
+                          check(not re.search('pglite|@electric-sql|@sentry|@rollup',rel,re.I))
+                          b=t.extractfile(m).read()
+                          for root in roots:
+                              k=root+'/'+rel
+                              check(k not in subset and len(b)==m.size)
+                              subset[k]=b
+                  return subset
+              files={}
+              with cf.ThreadPoolExecutor(max_workers=4) as pool:
+                  for chunk in pool.map(package,packages):
+                      check(not set(files).intersection(chunk))
+                      files.update(chunk)
+              for name,url,size,h in single:
+                  check(name not in files)
+                  files[name]=fetch(url,size,h)
+                  if name=='package.json':
+                      # Apply the four reviewed version pins to the already public source.
+                      b=files[name].replace(b'"^10.74.0"',b'"10.75.2"').replace(b'"16.3.4"',b'"16.5.3"',1).replace(b'"19.2.8"',b'"19.2.9"')
+                      check(len(b)==2439 and H(b)=='74776e405302eecf4820dfa329d318bfa4dbc80d9bb8e01d99632b13ff9fdd9b')
+                      files[name]=b
+              need={p:[len(b),H(b)]for p,b in files.items()if p.startswith('node_modules/')}
+              check(len(need)==5547 and H(json.dumps(need,sort_keys=True,separators=(',',':')).encode())==contract)
+              check(len(files)==5550 and H(b''.join(files[k] for k in sorted(files)))==packed)
+              return files
+          class NoRedirect(u.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          def acquire(where):
+              def fetch(url,n,h):
+                  check(url.startswith(('https://registry.npmjs.org/','https://cdn.jsdelivr.net/npm/@prisma/dev@0.24.17/','https://raw.githubusercontent.com/mansour1414/DIP-Document-Intelligence-Platform/4753a668fe5a481bd967d301f0bba1668dbc0512/')))
+                  with u.build_opener(NoRedirect).open(url,timeout=30) as r:
+                      check(r.status==200 and r.geturl()==url)
+                      data=r.read(n+1)
+                  check(len(data)==n and H(data)==h)
+                  return data
+              files=collect(fetch)
+              with (where/'payload').open('xb') as f:
+                  for k in sorted(files):f.write(files[k])
+              with (where/'index').open('xb') as f:f.write(json.dumps([[k,len(files[k])]for k in sorted(files)],separators=(',',':')).encode())
+              print('verified input bytes',packed,flush=True)
+
+
+          where=P(sys.argv[1])
+          acquire(where)
+          for name,h in [('payload',packed),('index',indexHash)]:
+              src=where/name
+              check(H(src.read_bytes())==h)
+              src.rename(where/h)
+          url,n,key,pin=[('https://binaries.prisma.sh/all_commits/0edf323efd1d98336f3f0a68684b56f689b900d3/linux-musl-openssl-3.0.x/schema-engine.gz', 8728102, 'e42e297d55ec7dd1221b6f42759dfa323b44f480101f7014ef6432fffb758539', '9a930656cac0928da66597d1b249e45a2e18cf5a3e20641baaaa4158358644d0'), ('https://binaries.prisma.sh/all_commits/0edf323efd1d98336f3f0a68684b56f689b900d3/linux-musl-arm64-openssl-3.0.x/schema-engine.gz', 8417331, 'd4175d12fbe3ef55c41195724bfb4043ac094f3a6d76d0d6433e56a0184ed33f', '82b96b51b53e642393dc0cc6ecf6dd06324d367505e8f8a4cb28b7c5ca4052ff')][int(os.uname().machine=='aarch64')]
+          req=u.Request(url,headers={'User-Agent':'DIP-Qualification/1.0 (+https://github.com/mansour1414/DIP-Document-Intelligence-Platform)'})
+          with u.build_opener(NoRedirect).open(req,timeout=60) as response:
+              check(response.status==200 and response.geturl()==url)
+              raw=response.read(n+1)
+          check(len(raw)==n and H(raw)==key)
+          check((where/key).write_bytes(raw)==n)
+          PREPARE
+          /usr/bin/sudo -n /usr/bin/env -i PATH=/usr/bin:/bin LANG=C /usr/bin/timeout -k 3s 780s /usr/bin/python3.12 -I -S -B - "$inputs" <<'ISOLATED'
+          import os
+          arm64=os.uname().machine=='aarch64'
+          layers=[('a41bd753a09b7ed72d1914aefb9f61000832301f2027d58baee9489242c1d0cb', 4209212), ('13e0f9458c5982eb583c437aafb506abd0fe2391d99b14e6843bd2f95af17a64', 55714690)] if arm64 else [('da0a1c98e295b19bf90c5840431e659b00b7b814a34fb0f154b38040131cf2a1', 3873817), ('25ad975b7712601868a3a575df797d4f90fd9a626aae8f4696e85363030992ae', 56406001)]
+          pins={'lib/ld-musl-aarch64.so.1': '4723e4caefd84b40d4164d62762360d3e7ab0b968eae16ea4aa6781e6d59141e', 'usr/lib/libgcc_s.so.1': 'b83bc14b3e1660d66b0387077aea7e104fce3ed93bb56d05e30e4e2cdb37b473', 'usr/lib/libstdc++.so.6.0.34': '3671d78999bb38764c3937d9c4760996d86e29adffe5aaf7fc2264a956a97037', 'usr/local/bin/node': '9c5a4440af7ce2e79b6628844e73f08f064d6eda2c6cb4f870141eb269c744cf'} if arm64 else {'lib/ld-musl-x86_64.so.1': 'cc3e02006173e4d7c11c5d37deded8749cfe7786f71a70a5c87fa6f509714647', 'usr/lib/libgcc_s.so.1': '5ea51dd885b6fc691eccc569d0bda739204204f6161e97075b26dc9c050d1ca1', 'usr/lib/libstdc++.so.6.0.34': '7b0bcdd718be1b74e7fe64873eb46798a0020cac52f216e9be95a0aea4d47145', 'usr/local/bin/node': '95f10abeb6dfff92d41a7decd51fe75f3eb4f57ced46ed4bb43625c70b17b4d7'}
+
+          pins['usr/lib/os-release']='9807b0d3a19b68c1530429f9d31cba7bd34f0ef399472bd555e2fad3b3772ff2'
+          pins['usr/lib/libssl.so.3']='57dd4c130e3b490ecb8c282beda1e45acc1ad07e7fa831a0823dc7a4f2b546a6' if arm64 else '8209a47c8a56c45ff5499e34b4e4a583520eb920ed3da76650bd3185ffe1b31c'
+          _,engineSize,engineHash,enginePin=[('https://binaries.prisma.sh/all_commits/0edf323efd1d98336f3f0a68684b56f689b900d3/linux-musl-openssl-3.0.x/schema-engine.gz', 8728102, 'e42e297d55ec7dd1221b6f42759dfa323b44f480101f7014ef6432fffb758539', '9a930656cac0928da66597d1b249e45a2e18cf5a3e20641baaaa4158358644d0'), ('https://binaries.prisma.sh/all_commits/0edf323efd1d98336f3f0a68684b56f689b900d3/linux-musl-arm64-openssl-3.0.x/schema-engine.gz', 8417331, 'd4175d12fbe3ef55c41195724bfb4043ac094f3a6d76d0d6433e56a0184ed33f', '82b96b51b53e642393dc0cc6ecf6dd06324d367505e8f8a4cb28b7c5ca4052ff')][int(arm64)]
+          indexSize=337865
+          indexHash='32645db029264bf66bbf94db9ff34b05730c5ccf6b350ee1d0da40c5b4811692'
+          packed='83878a07ccf107b7c2ed6c646dde15fbca2b6647657f42d14e16d261d5011950'
+          candidate='83878a07ccf107b7c2ed6c646dde15fbca2b6647657f42d14e16d261d5011950'
+          expected={'client.d.ts': 'd5eb5865d4cbaa9985cc3cfb920b230cdcf3363f1e70903a08dc4baab80b0ce1', 'client.js': 'b0537de53acb6a4fe87eba90c26538e5328748f110c6cdfa4c658e6618e1b37d', 'default.d.ts': 'd5eb5865d4cbaa9985cc3cfb920b230cdcf3363f1e70903a08dc4baab80b0ce1', 'default.js': '27f67f5742440cc51256289d9122f2acb0715fbc346e2fd8fa9f1d9dc8c6e38d', 'edge.d.ts': '7378dd41401ba1acff435b9c317a5b919a3d38479ed3dbd4a25c8b4fd623a224', 'edge.js': '1ec2643c92886400a613bdc76bd6fe585e7868da945fed2e8aebd47bfe5d3248', 'index-browser.js': 'ec1c00e9edf01eebb3c338ff7cd07cf506b7fcd2cfad625219ef1109da356b54', 'index.d.ts': 'f9c1fe4e22fca2b35563506873efddeadc534474a732f00bc72f62728d007ea7', 'index.js': '595ed2882872ab64893a5545c9a22b2773e1a3b3f99c4d8c377c200c3cc9326d', 'package.json': 'b1277dfa612d844079d0732dc87d707430df8a8099f3af21bbd723d93f39f5ff', 'query_compiler_fast_bg.js': 'b2371d753aad726da699b0a3748071c67325fb673e7c7eeb3cd6cbe87fef8cfe', 'query_compiler_fast_bg.wasm': 'f2592df4586bc42ceffbfcdbaa764cc44612b533b61293119a7e6222cf5637f9', 'query_compiler_fast_bg.wasm-base64.js': 'e7bcd37e164457509eacef7d577a66f15df134fce01eaeea699789775535c9fd', 'schema.prisma': 'a66fefaae1bb149b702fffe7c77d524812d4ec49e9717a242fc16551e2802089', 'wasm-edge-light-loader.mjs': '8fcdcc1a0c951fe38e1035913b7f6a9979cac504e62ed6704df2da9c3b45308a', 'wasm-worker-loader.mjs': '8fffe492af08eeb7eb6eb619121fda0f3752741acd372efb4431040e49f34ec2'}
+          supervisor="import os,sys,select,time\nfrom pathlib import Path as P\ncg=P(sys.argv[1])\ncgtemp=P('/tmp')/cg.name\ntracer=os.pidfd_open(int(sys.argv[2]))\ntarget=os.pidfd_open(int(sys.argv[3]))\nuntil=time.monotonic()+240\nreason=34\nprint('READY',flush=True)\nwhile True:\n    ready=select.select([0,tracer,target],[],[],.025)[0]\n    if target in ready:sys.exit(0)\n    if 0 in ready:\n        if os.read(0,1)!=b't':break\n        until=time.monotonic()+1.2\n        reason=33\n    if tracer in ready:\n        if (cg/'cgroup.procs').read_text().strip()=='' or select.select([target],[],[],.02)[0]:sys.exit(0)\n        reason=32\n        break\n    if sum(p.stat().st_size for p in cgtemp.glob('trace.*'))>=int(sys.argv[4]):\n        reason=35\n        break\n    if time.monotonic()>=until:break\n(cg/'cgroup.kill').write_text('1')\nsys.exit(reason)\n"
+          allowed='read write close lseek fstat newfstatat statx getdents64 openat rename renameat renameat2 unlink unlinkat statfs fstatfs fcntl ioctl\nbrk mmap munmap mremap madvise mprotect futex getrandom getpid getppid gettid getuid geteuid getgid getegid getgroups wait4 exit exit_group\nrt_sigaction rt_sigreturn rt_sigprocmask set_robust_list rseq clock_nanosleep nanosleep clock_gettime getrusage restart_syscall fork\narch_prctl set_tid_address sigaltstack rt_sigpending rt_sigtimedwait membarrier\nopen stat lstat access faccessat faccessat2 readlink readlinkat getdents getcwd chdir fchdir\nreadv writev pread64 pwrite64 preadv pwritev fsync fdatasync ftruncate truncate copy_file_range sendfile\numask mkdir mkdirat rmdir chmod fchmod fchmodat link linkat symlink symlinkat utimensat utimes\ndup dup2 dup3 pipe pipe2 poll ppoll select pselect6 epoll_create epoll_create1 epoll_ctl epoll_wait epoll_pwait eventfd eventfd2\ngetrlimit prlimit64 sched_getaffinity sched_yield getcpu sysinfo uname gettimeofday time times getresuid getresgid getpgrp capget'
+          import os,sys,ctypes as c,signal,resource,json,hashlib,io,tarfile,re,stat,subprocess as sp,time,select,errno,socket,base64,tempfile,shutil,collections,fcntl
+          from pathlib import Path as P
+          C=c.CDLL(None,use_errno=True)
+          S=c.CDLL("libseccomp.so.2",use_errno=True)
+          def H(b):return hashlib.sha256(b).hexdigest()
+          def canon(x):return json.dumps(x,sort_keys=True,separators=(',',':')).encode()
+          def log(n,**ev):
+              data=canon([n,ev])
+              print('G09',H(data),data.decode(),flush=True)
+          def ck(v,n):
+              if not v:raise RuntimeError(n)
+          def call(v):
+              if v<0:raise OSError(c.get_errno(),'system')
+              return v
+          def err(f):
+              try:f();return 0
+              except OSError as e:return e.errno
+          def kv(p):return {r.split()[0]:int(r.split()[1])for r in p.read_text().splitlines()}
+          def fail(e):
+              t=e.__traceback__
+              while t.tb_next:t=t.tb_next
+              return dict(error=type(e).__name__,line=t.tb_lineno,code=getattr(e,'errno',None),gate=str(e) if type(e)==RuntimeError and re.fullmatch('[a-z0-9_-]{1,32}',str(e))else None)
+          ck(os.uname().machine=='x86_64' and os.getuid()==0 and sys.version_info[:3]==(3,12,3),'host')
+          log('host',machine=os.uname().machine,kernel=os.uname().release,pins=pins)
+          call(C.prctl(36,1,0,0,0))
+          CPU='50000 100000'
+          RAM=384*1024**2
+          PIDS=24
+          CG=P('/sys/fs/cgroup')
+          ck({'cpu','memory','pids'}<=set((CG/'cgroup.controllers').read_text().split()),'cg2')
+          last=int(P('/proc/sys/kernel/cap_last_cap').read_text())
+          ck(os.uname().release in (('7.0.0-1020-azure',) if arm64 else ('7.0.0-1020-azure','7.0.0-1018-aws')),'kernel')
+          class Arg(c.Structure):
+              _fields_=[('arg',c.c_uint),('op',c.c_uint),('a',c.c_uint64),('b',c.c_uint64)]
+          empty_path=c.create_string_buffer(1)
+          def sec():
+              S.seccomp_init.restype=c.c_void_p
+              p=c.c_void_p(S.seccomp_init(0x50000|errno.EPERM))
+              ck(p.value,'secinit')
+              for name in allowed.split():
+                  if arm64 and name in ('fork', 'arch_prctl', 'open', 'stat', 'lstat', 'access', 'readlink', 'getdents', 'mkdir', 'rmdir', 'rename', 'link', 'unlink', 'symlink', 'chmod', 'utimes', 'dup2', 'pipe', 'poll', 'select', 'epoll_create', 'epoll_wait', 'eventfd', 'getrlimit', 'time', 'getpgrp'):continue
+                  nr=S.seccomp_syscall_resolve_name(name.encode())
+                  ck(nr>=0 and S.seccomp_rule_add(p,0x7fff0000,nr,0)==0,'allow')
+              for nr in [435,425,426,427]:
+                  ck(S.seccomp_rule_add(p,0x50000|errno.ENOSYS,nr,0)==0,'enosys')
+              def rule(n,*a):
+                  z=(Arg*len(a))(*a)
+                  ck(S.seccomp_rule_add_array(p,0x7fff0000,n,len(a),z)==0,'filter')
+              def number(name,x,a):
+                  nr=S.seccomp_syscall_resolve_name(name)
+                  ck(nr==(a if arm64 else x),'abi')
+                  return nr
+              for val in (17,0x01200011,0x7d0f00,0x3d0f00):
+                  rule(number(b'clone',56,220),Arg(0,4,val,0))
+              rule(number(b'execveat',322,281),Arg(0,4,300,0),Arg(1,4,c.addressof(empty_path),0),Arg(4,4,4096,0))
+              for v in (15,16,39):rule(number(b'prctl',157,167),Arg(0,4,v,0))
+              ck(S.seccomp_load(p)==0,'load')
+              S.seccomp_release(p)
+          def send(**values):
+              os.write(81,canon(values)+b'\n')
+              ck(os.read(80,1)==b'x','sync')
+          def vec(v):return (c.c_char_p*(len(v)+1))(*[x.encode()for x in v],None)
+          def status(pid):
+              return {k:v.strip() for k,v in (l.split(':',1) for l in P('/proc',str(pid),'status').read_text().splitlines())}
+          def procs():return [int(p)for p in (cg/'cgroup.procs').read_text().split()]
+          def secure(pid):
+              d=status(pid)
+              return all(d[k].split()==['65534']*4 for k in ('Uid','Gid')) and not d['Groups'] and d['NoNewPrivs']=='1' and d['Seccomp']=='2' and all(int(d[k],16)==0 for k in ('CapInh','CapPrm','CapEff','CapBnd','CapAmb'))
+          def hidden(k):
+              return '/preinstall/' in k or (k.endswith('.wasm') and not k.endswith(('/prisma_schema_build_bg.wasm','/query_compiler_fast_bg.postgresql.wasm')))
+          barrier=b"""'use strict';
+          const fs = require('node:fs');
+          const b = Buffer.alloc(1);
+          if (fs.writeSync(81,Buffer.from('B'))!==1 || fs.readSync(80,b,0,1,null)!==1 || b[0]!==120) process.exit(91);
+          fs.closeSync(80);
+          fs.closeSync(81);
+          """
+          def accounting(pid):
+              s=kv(P('/proc',str(pid),'io'))
+              return [s[k]for k in ('syscr:','syscw:','rchar:','wchar:')]
+          def audit(files,leader,delta):
+              ops=collections.Counter();calls=[0]*4
+              opened=set();writes=set();born=0;execs=0;seen=0
+              for tid,b in files.items():
+                  ck(b.endswith(b'+++ exited with 0 +++\n'),'terminal')
+                  start=tid!=leader
+                  for raw in b.decode('ascii').splitlines():
+                      stamp,_,row=raw.partition(' ');row=row.lstrip()
+                      ck(re.fullmatch(r'\d{10}\.\d{6}',stamp) and '<unfinished ...>' not in row and 'resumed>' not in row,'gap')
+                      if row.startswith(('+++','---')):continue
+                      op=row.partition('(')[0]
+                      ck(re.fullmatch('[a-z0-9_]+',op) and ' = ' in row,'record')
+                      result=row.rpartition(' = ')[2]
+                      ok=re.match('[0-9]+',result)
+                      if op in ('clone','clone3','fork','vfork') and ok:
+                          born+=1
+                          ck(not start or 'CLONE_THREAD' in row,'process')
+                      if op in ('execve','execveat'):
+                          ck(tid==leader and row.startswith('execveat(300<') and 'AT_EMPTY_PATH' in row and result=='0','exec')
+                          execs+=1
+                      if tid==leader and row.startswith('write(81<pipe:') and execs:
+                          ck(not start and result=='1','frame')
+                          start=True;seen+=1;continue
+                      if not start:continue
+                      ops[op]+=1
+                      ck(not re.search(r' = -1 (ENOSPC|EDQUOT|EIO|EFBIG)\b',row),'io_error')
+                      ck(not re.search(r'pglite|@electric-sql|/preinstall/|/postinstall|/runtime-assets/|/schema_engine_bg.wasm|/studio\.js|@sentry/',row,re.I),'denied_input')
+                      ck(not (op in ('socket','connect','bind','sendto','sendmsg','recvmsg','socketpair','io_uring_setup','unshare','setns') and ok),'network')
+                      if op in ('open','openat','openat2') and ok:
+                          p=re.match(r'\d+<([^>]+)>',result)
+                          ck(p,'descriptor')
+                          opened.add(p[1])
+                      if op in ('read','readv','pread64','preadv','write','writev','pwrite64','pwritev','sendfile','copy_file_range'):
+                          for i in ([0,1] if op in ('sendfile','copy_file_range') else [int('write'in op)]):
+                              calls[i]+=1
+                              if ok:calls[i+2]+=int(ok[0])
+                          if ok and int(ok[0]) and ('write'in op or op in ('sendfile','copy_file_range')):
+                              for x in re.findall(r'<(?:/app/node_modules/\.prisma|/work/client)/client/([^/>]+)>',row):writes.add(x)
+              log('observer',streams=len(files),spawned=born,bytes=sum(map(len,files.values())),records=sum(ops.values()),events=H(canon(sorted(H(b) for b in files.values()))),kernel=delta,counted=calls,execs=execs,openCount=len(opened),written=len(writes))
+              ck(born+1==len(files) and execs==seen==1,'coverage')
+              ck(calls==delta,'accounting')
+              ck('/control/engine' not in opened,'engine_content')
+              required={'/app/'+p for p in ('prisma/schema.prisma','prisma.config.ts','node_modules/prisma/build/index.js','node_modules/prisma/build/cli.js','node_modules/@prisma/dev/dist/state.cjs','node_modules/prisma/build/prisma_schema_build_bg.wasm')}
+              log('readback',generated=any(p in opened for p in ['/app/node_modules/.prisma/client/index.js','/work/client/client/index.js']),state='/app/node_modules/@prisma/dev/dist/state.cjs' in opened,schemaWasm='/app/node_modules/prisma/build/prisma_schema_build_bg.wasm' in opened,engineRead='/control/engine' in opened)
+              ck(required<=opened,'consumer')
+              ck(writes==set(expected),'writes')
+              log('consumer',required=len(required),pglite=0,seed=0,hooks=0,openedDigest=H(canon(sorted(opened))))
+          def verify(work):
+              outdir=work/'client/client'
+              ck(not outdir.parent.is_symlink() and not outdir.is_symlink() and outdir.is_dir(),'client')
+              ck(list(outdir.parent.iterdir())==[outdir],'outside_client')
+              actual={}
+              for p in outdir.iterdir():
+                  s=p.lstat()
+                  ck(p.name in expected and s.st_size<32000000 and s.st_uid==s.st_gid==65534,'owner')
+                  ck(stat.S_ISREG(s.st_mode) and s.st_nlink==1 and stat.S_IMODE(s.st_mode)==0o644,'mode')
+                  actual[p.name]=H(p.read_bytes())
+              log('outputs',count=len(actual),digest=H(canon(actual)),matches=sum(expected[k]==v for k,v in actual.items()))
+              ck(actual==expected,'hashes')
+              def stop(e):raise e
+              for folder,sub,files in os.walk(work,onerror=stop):
+                  for k in sub+files:
+                      p=P(folder)/k
+                      r=p.relative_to(work).as_posix()
+                      st=p.lstat()
+                      ck(st.st_uid==65534 and not p.is_symlink(),'work')
+                      if k in sub:
+                          ck(stat.S_ISDIR(st.st_mode) and (r in ('client','client/client','home','tmp') or r.startswith(('home/','tmp/'))),'folder')
+                      elif re.fullmatch(r'home/\.config/prisma(-nodejs)?/commands\.json',r):
+                          ck(stat.S_ISREG(st.st_mode) and st.st_nlink==1 and st.st_size<=128 and re.fullmatch(rb'\{"firstCommandTimestamp":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z"\}',p.read_bytes()),'command_state')
+                      elif p.parent!=outdir:
+                          ck(stat.S_ISREG(st.st_mode) and st.st_nlink==1 and st.st_size<=16 and re.fullmatch(r'home/\.cache/prisma(-nodejs)?/last-generate',r) and p.read_bytes().isdigit(),'extra')
+
+          # Run as a separate supervisor with an empty environment and no network after acquisition.
+          import gzip
+          call(C.unshare(0x20000|0x40000000))
+          call(C.mount(None,b'/',None,0x44000,None))
+          RAM=2147483648
+          def received(key,n):
+              path=P(sys.argv[1])/key
+              st=path.lstat()
+              ck(stat.S_ISREG(st.st_mode) and st.st_size==n and st.st_nlink==1,'size')
+              with open(path,'rb',opener=lambda p,f:os.open(p,f|os.O_NOFOLLOW)) as stream:
+                  ck(os.path.samestat(st,os.fstat(stream.fileno())),'race')
+                  b=stream.read(n+1)
+              ck(H(b)==key,'digest')
+              return b
+          runtime={}
+          for key,sz in layers:
+              with tarfile.open(fileobj=io.BytesIO(received(key,sz)),mode='r:gz') as t:
+                  for part in t:
+                      if part.name in pins:
+                          ck(part.isfile() and part.name not in runtime,'layer')
+                          runtime[part.name]=t.extractfile(part).read()
+          ck({k:H(b) for k,b in runtime.items()}==pins,'pins')
+          engine=gzip.decompress(received(engineHash,engineSize))
+          ck(H(engine)==enginePin,'engine')
+          index=json.loads(received(indexHash,indexSize))
+          payload=received(packed,181636339)
+          ck(len(index)==5550 and sum(n for _,n in index)==len(payload),'shape')
+          def items():
+              offset=0
+              for p,n in index:
+                  yield p,payload[offset:offset+n]
+                  offset+=n
+          def put(p,b,mode):
+              p.parent.mkdir(parents=True,exist_ok=True)
+              with p.open('xb')as f:ck(f.write(b)==len(b),'short')
+              p.chmod(mode)
+          def tool(*args):
+              return sp.run(args,check=True,stdout=sp.PIPE,stderr=sp.PIPE,stdin=sp.DEVNULL,timeout=40).stdout
+          def disk(tag,mib,inodes):
+              img=tmp/(tag+'.img')
+              target=tmp/tag
+              target.mkdir()
+              with img.open('xb') as f:os.posix_fallocate(f.fileno(),0,mib*1048576)
+              tool('/usr/sbin/mkfs.ext4','-q','-F','-b','4096','-N',str(inodes),'-m','0','-O','^has_journal',str(img))
+              tool('/usr/bin/mount','-o','loop,noexec,nodev,nosuid',str(img),str(target))
+              mounts.append(target)
+              r,=[s.split() for s in P('/proc/self/mountinfo').read_text().splitlines() if s.split()[4]==str(target)]
+              ck(r[r.index('-')+1]=='ext4' and set(r[5].split(','))>={'rw','noexec','nodev','nosuid'},'disk')
+              (target/'lost+found').rmdir()
+              return target
+          def capacity():
+              test=disk('probe',16,256)
+              def fill():
+                  with (test/'full').open('xb',buffering=0)as f:
+                      for _ in range(18):f.write(bytes(1048576))
+                      os.fsync(f.fileno())
+              ck(err(fill)==errno.ENOSPC,'blocks')
+              (test/'full').unlink()
+              ck(err(lambda:[(test/str(i)).touch() for i in range(520)])==errno.ENOSPC,'inodes')
+              tool('/usr/bin/umount',str(test))
+              mounts.remove(test)
+              log('capacity',blocks='ENOSPC',inodes='ENOSPC')
+          def child():
+              call(C.unshare(0x20000|0x40000000|0x08000000|0x04000000|0x20000000))
+              call(C.mount(None,b'/',None,0x44000,None))
+              os.chdir(base)
+              call(C.mount(b'tmpfs',b'.',b'tmpfs',6,b'size=512m,nr_inodes=10000,mode=0755'))
+              os.chdir(base)
+              os.umask(0o022)
+              for path in ('old','work','etc','dev','control','app'):os.mkdir(path)
+              for k,b in runtime.items():put(P(k),b,0o555 if k=='usr/local/bin/node' or k.startswith('lib/ld-musl') else 0o444)
+              target='aarch64' if arm64 else 'x86_64'
+              os.symlink('ld-musl-'+target+'.so.1','lib/libc.musl-'+target+'.so.1')
+              os.symlink('libstdc++.so.6.0.34','usr/lib/libstdc++.so.6')
+              os.symlink('../usr/lib/os-release','etc/os-release')
+              os.symlink('/work/tmp','tmp')
+              P('etc/passwd').write_text('nobody:x:65534:65534::/work/home:/nonexistent\n')
+              P('etc/group').write_text('nobody:x:65534:\n')
+              put(P('control/marker'),b'ACQUIRE_OK',0o444)
+              put(P('control/engine'),engine,0o444)
+              put(P('control/barrier.cjs'),barrier,0o444)
+              os.chmod('control',0o777)
+              for k,b in items():put(P('app')/k,b,0 if hidden(k) else 0o444 if k.startswith('node_modules/@prisma/dev/') else 0o644)
+              os.mkdir('app/node_modules/.prisma')
+              for p in (b'app',b'control'):
+                  call(C.mount(p,p,None,4096,None))
+                  call(C.mount(None,p,None,4096|32|15,None))
+              call(C.mount(os.fsencode(work),b'work',None,4096,None))
+              call(C.mount(b'work/client',b'app/node_modules/.prisma',None,4096,None))
+              call(C.syscall(41 if arm64 else 155,b'.',b'old'))
+              os.chdir('/')
+              call(C.umount2(b'/old',2));os.rmdir('/old')
+              call(C.mount(None,b'/',None,32|7,None))
+              if os.fork():os._exit(0)
+              os.chdir('/app')
+              fd=os.open('/usr/local/bin/node',os.O_PATH|os.O_CLOEXEC)
+              os.dup2(fd,300,inheritable=False);os.close(fd)
+              resource.setrlimit(resource.RLIMIT_NOFILE,(256,256))
+              os.environ.clear()
+              os.environ.update(HOME='/work/home',XDG_CONFIG_HOME='/work/home/.config',XDG_CACHE_HOME='/work/home/.cache',PATH='/usr/local/bin',LANG='C',TMPDIR='/work/tmp',CI='1',UV_THREADPOOL_SIZE='2',CHECKPOINT_DISABLE='1',PRISMA_HIDE_UPDATE_MESSAGE='1',PRISMA_SCHEMA_ENGINE_BINARY='/control/engine')
+              for i in range(last+1):call(C.prctl(24,i,0,0,0))
+              os.setgroups([])
+              os.setresgid(65534,65534,65534)
+              os.setresuid(65534,65534,65534)
+              call(C.prctl(38,1,0,0,0))
+              sec()
+              send(ready=os.getpid())
+              ck(all(err(lambda:socket.socket(f,socket.SOCK_STREAM))==errno.EPERM for f in (socket.AF_INET,socket.AF_INET6,socket.AF_UNIX)),'network')
+              ck(err(lambda:os.open('/control/deny',os.O_CREAT|os.O_WRONLY,0o600))==errno.EROFS,'readonly')
+              ck(err(lambda:canary.read_bytes())==errno.ENOENT,'outside')
+              ck(P('/control/marker').read_bytes()==b'ACQUIRE_OK','read')
+              ck(P('/work/write-test').write_bytes(b'WRITE_OK')==8,'write')
+              if not os.fork():os._exit(0)
+              ck(os.wait()[1]==0,'descendant')
+              send(calibrated=True)
+              os.environ['JITI_FS_CACHE']='false'
+              argv=vec(['/usr/local/bin/node','--no-addons','--no-warnings','--require=/control/barrier.cjs','/app/node_modules/prisma/build/index.js','generate','--no-hints','--require-models'])
+              env=vec([k+'='+v for k,v in os.environ.items()])
+              call(C.syscall(281 if arm64 else 322,300,empty_path,argv,env,4096))
+          def guard(pid):
+              proc=P('/proc',str(pid))
+              rows=[r.split() for r in (proc/'mountinfo').read_text().splitlines()]
+              bypath={r[4]:r for r in rows}
+              ck(len(rows)==5 and set(bypath)=={'/','/app','/control','/work','/app/node_modules/.prisma'},'mounts')
+              for p,r in bypath.items():
+                  guest=p in ('/','/app','/control')
+                  ck(r[r.index('-')+1]==('tmpfs' if guest else 'ext4') and {'nodev','nosuid','ro' if guest else 'rw',*(['noexec'] if p!='/' else [])}<=set(r[5].split(',')),'flags')
+              ck(secure(pid) and all(os.readlink(proc/'ns'/i)!=os.readlink('/proc/self/ns/'+i) for i in ['pid','net','mnt','uts','ipc']),'boundary')
+              fds={int(f.name):os.readlink(f) for f in (proc/'fd').iterdir()}
+              ck(set(fds)=={0,1,2,80,81,300} and all(fds[i]=='/dev/null' for i in range(3)) and fds[300].endswith('/usr/local/bin/node') and all(fds[i].startswith('pipe:') for i in [80,81]),'descriptors')
+              root=proc/'root'
+              ck(H((root/'control/engine').read_bytes())==enginePin and not (root/'control/engine').stat().st_mode&0o111 and (root/'control/barrier.cjs').read_bytes()==barrier,'secondary')
+              ck(all(H((root/k).read_bytes())==h for k,h in pins.items()),'runtime')
+              ck(all(line.split(':')[0].strip()=='lo' for line in (proc/'net/dev').read_text().splitlines()[2:]),'netdev')
+              app=root/'app'
+              expected=dict(index)
+              dirs={p[:i]for p in expected for i,c in enumerate(p)if c=='/'}|{'node_modules/.prisma'}
+              hashes=hashlib.sha256()
+              found=set()
+              def stop(e):raise e
+              for folder,sub,files in os.walk(app,onerror=stop):
+                  for name in sub+files:
+                      p=P(folder)/name;k=p.relative_to(app).as_posix();s=p.lstat()
+                      if name in sub:
+                          ck(k in dirs and stat.S_ISDIR(s.st_mode) and stat.S_IMODE(s.st_mode)==0o755 and s.st_uid==s.st_gid==(65534 if k=='node_modules/.prisma' else 0),'extra_dir')
+                          dirs.remove(k);continue
+                      ck(k in expected and stat.S_ISREG(s.st_mode) and s.st_nlink==1 and stat.S_IMODE(s.st_mode)==(0 if hidden(k) else 0o444 if k.startswith('node_modules/@prisma/dev/') else 0o644) and s.st_size==expected[k] and s.st_uid==s.st_gid==0,'entry')
+                      found.add(k)
+              ck(not dirs and found==set(expected) and sum(map(hidden,found))==11,'tree')
+              for k in sorted(found):hashes.update((app/k).read_bytes())
+              ck(hashes.hexdigest()==packed,'readback')
+              ck(not list((app/'node_modules/.prisma').iterdir()),'dirty_client')
+              ck({p.name for p in (root/'control').iterdir()}=={'marker','engine','barrier.cjs'},'control')
+              log('sealed-guest',files=len(found),payload=packed,engine=enginePin,mounts=len(rows),uid=65534)
+
+          tmp=P(tempfile.mkdtemp(dir='/tmp',prefix='dipgen-'))
+          cg=CG/tmp.name;base=tmp/'root'
+          mounts=[];trace=sup=None;success=False
+          canary=tmp/'outside'
+          try:
+              canary.write_bytes(b'SYNTHETIC')
+              base.mkdir();cg.mkdir()
+              for k,v in [('cpu.max',CPU),('memory.max',str(RAM)),('memory.swap.max','0'),('pids.max',str(PIDS))]:
+                  (cg/k).write_text(v);ck((cg/k).read_text().strip()==v,'limit')
+              ck(tool('/usr/bin/findmnt','-n','-T',str(tmp),'-o','FSTYPE').strip() in (b'ext4',b'xfs'),'backing')
+              capacity()
+              work=disk('work',3072,115200)
+              stats=os.statvfs(work)
+              space=stats.f_blocks*stats.f_frsize
+              ck(3000000000<=space<=3221225472 and 100000<=stats.f_files<=120000,'resources')
+              for p in [work,work/'client',work/'home',work/'tmp']:
+                  if p!=work:p.mkdir()
+                  os.chown(p,65534,65534);p.chmod(0o755)
+              log('limits',space=space,inodes=stats.f_files,cpu=CPU,pids=PIDS,ram=RAM,swap=0)
+              ack,go=os.pipe();recv,sendfd=os.pipe()
+              ck(max(go,ack,recv,sendfd)<80,'reserved')
+              boot=os.fork()
+              if not boot:
+                  try:
+                      os.dup2(ack,80);os.dup2(sendfd,81)
+                      for i in (0,1,2):os.dup2(os.open('/dev/null',os.O_RDWR),i)
+                      os.closerange(3,80);os.closerange(82,1048576)
+                      ck(os.read(80,1)==b'x','boot')
+                      child()
+                  except BaseException as e:
+                      try:os.write(81,canon(fail(e)))
+                      except BaseException:pass
+                  os._exit(40)
+              os.close(ack);os.close(sendfd)
+              (cg/'cgroup.procs').write_text(str(boot))
+              def step(expect,seconds=20):
+                  ck(os.write(go,b'x')==1 and select.select([recv],[],[],seconds)[0],'timeout')
+                  frame=os.read(recv,2048)
+                  if frame!=expect:
+                      if frame.startswith(b'{"code":'):log('fault',fault=json.loads(frame))
+                      raise RuntimeError('protocol')
+              step(canon({'ready':1})+b'\n',90)
+              ck(os.waitpid(boot,0)[1]==0,'init')
+              pid,=procs()
+              guard(pid)
+              trace=sp.Popen(['/usr/bin/strace','-q','-ff','-ttt','-yy','-s','0','-o',str(tmp/'trace'),'-p',str(pid)],stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.PIPE)
+              end=time.monotonic()+6
+              while status(pid)['TracerPid']!=str(trace.pid):
+                  ck(trace.poll() is None and time.monotonic()<end,'attach')
+                  time.sleep(.01)
+              sup=sp.Popen(['/usr/bin/python3.12','-I','-S','-B','-c',supervisor,str(cg),str(trace.pid),str(pid),'24000000'],stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.DEVNULL)
+              ck(select.select([sup.stdout],[],[],6)[0] and sup.stdout.readline()==b'READY\n','supervisor')
+              step(canon({'calibrated':True})+b'\n')
+              def streams():
+                  paths=list(tmp.glob('trace.*'))
+                  ck(0<sum(p.stat().st_size for p in paths)<24000000,'capacity')
+                  return {int(p.suffix[1:]):p.read_bytes() for p in paths}
+              sample=streams()
+              lead=sample[pid]
+              ck(len(sample)==2 and any(b'+++ exited with 0 +++'in v for v in sample.values()),'descendant')
+              ck(b'read('in lead and b'</control/marker>'in lead and b'</work/write-test>'in lead and lead.count(b'socket(')==3 and lead.count(b'EPERM')>=3 and b'EROFS'in lead,'calibration')
+              ck((work/'write-test').read_bytes()==b'WRITE_OK' and canary.read_bytes()==b'SYNTHETIC','control')
+              (work/'write-test').unlink()
+              ck(procs()==[pid] and secure(pid) and status(pid)['TracerPid']==str(trace.pid) and sup.poll() is None,'guard')
+              log('calibration',read=10,write=8,blockedSockets=3,child=True)
+              log('node-entry',command='generate',allow_native_engine=False)
+              step(b'B')
+              proc=P('/proc',str(pid))
+              ck(secure(pid) and H((proc/'exe').read_bytes())==pins['usr/local/bin/node'],'node')
+              tasks=list((proc/'task').iterdir())
+              ck(all(status(t.name)['TracerPid']==str(trace.pid) for t in tasks) and procs()==[pid] and sup.poll() is None,'threads')
+              for fd,peer in ((80,go),(81,recv)):
+                  ck((proc/'fd'/str(fd)).stat().st_ino==os.fstat(peer).st_ino,'pipes')
+              before=accounting(pid)
+              log('start',threads=len(tasks),sealed=packed,candidate=candidate)
+              os.write(go,b'x');os.close(go);os.close(recv)
+              statusinfo=os.waitid(os.P_PID,pid,os.WEXITED|os.WNOWAIT)
+              after=accounting(pid)
+              rc=os.waitstatus_to_exitcode(os.waitpid(pid,0)[1])
+              tr=trace.wait(timeout=6);sv=sup.wait(timeout=6)
+              diag=trace.stderr.read()
+              log('exit',code=rc,trace=tr,supervisor=sv,diagnostics=len(diag),peak=int((cg/'memory.peak').read_text()))
+              ck(tr==sv==0 and not diag and not procs() and not kv(cg/'cgroup.events')['populated'],'monitor')
+              ck(not kv(cg/'memory.events')['oom'] and not kv(cg/'pids.events')['max'],'budget')
+              tool('/usr/bin/mount','-o','remount,ro,noexec,nodev,nosuid',str(work))
+              ck(b'ro' in tool('/usr/bin/findmnt','-n','-T',str(work),'-o','OPTIONS').strip().split(b','),'frozen')
+              data=streams()
+              log('observed',bytes=sum(map(len,data.values())),streams=len(data),excluded=not any(re.search(rb'pglite|@electric-sql|/runtime-assets/',v,re.I)for v in data.values()))
+              errors=[]
+              for fn,args in [(verify,(work,)),(audit,(data,pid,[y-x for x,y in zip(before,after)]))]:
+                  try:fn(*args)
+                  except Exception as e:
+                      errors.append(fail(e))
+              if errors:log('issues',errors=errors)
+              ck(not errors and rc==0,'qualification')
+              success=True
+          except BaseException as e:
+              log('stop',**fail(e))
+          finally:
+              if cg.is_dir():
+                  (cg/'cgroup.kill').write_text('1')
+                  end=time.monotonic()+6
+                  while kv(cg/'cgroup.events')['populated'] and time.monotonic()<end:time.sleep(.02)
+                  ck(not procs() and not kv(cg/'cgroup.events')['populated'],'cleanup')
+                  cg.rmdir()
+              for p in (trace,sup):
+                  if p is not None:p.wait(timeout=6)
+              while True:
+                  try:reaped=os.waitpid(-1,os.WNOHANG)
+                  except ChildProcessError:break
+                  ck(reaped[0]>0,'children')
+              for target in reversed(mounts):tool('/usr/bin/umount',str(target))
+              ck(not any(x.split()[4].startswith(str(tmp)+'/') for x in P('/proc/self/mountinfo').read_text().splitlines()),'residual')
+              unchanged=canary.read_bytes()==b'SYNTHETIC'
+              shutil.rmtree(tmp)
+              ck(not tmp.exists() and not cg.exists() and unchanged,'disposal')
+              log('clean',mounts=0,processes=0,unchanged=True,removed=True,passed=success)
+          sys.exit(0 if success else 1)
+
+          ISOLATED
